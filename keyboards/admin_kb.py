@@ -1,0 +1,187 @@
+"""
+keyboards/admin_kb.py
+---------------------
+Inline keyboards for the admin interactive /setstats and /setchainstats dashboards.
+"""
+
+from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
+
+
+def get_setstats_main_kb(target_id: int) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text="✏️ Edit Single Stat", callback_data=f"astat_single_{target_id}")],
+            [InlineKeyboardButton(text="📝 Set All Stats (Wizard)", callback_data=f"astat_wizmenu_{target_id}")],
+            [InlineKeyboardButton(text="⚠️ Reset All Stats", callback_data=f"astat_resetask_{target_id}")],
+            [InlineKeyboardButton(text="❌ Cancel", callback_data="astat_cancel")],
+        ]
+    )
+
+
+def get_setstats_single_grid_kb(target_id: int) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(text="4L Points", callback_data=f"astat_ed_{target_id}_p4"),
+                InlineKeyboardButton(text="4L Wins", callback_data=f"astat_ed_{target_id}_w4"),
+            ],
+            [
+                InlineKeyboardButton(text="5L Points", callback_data=f"astat_ed_{target_id}_p5"),
+                InlineKeyboardButton(text="5L Wins", callback_data=f"astat_ed_{target_id}_w5"),
+            ],
+            [
+                InlineKeyboardButton(text="6L Points", callback_data=f"astat_ed_{target_id}_p6"),
+                InlineKeyboardButton(text="6L Wins", callback_data=f"astat_ed_{target_id}_w6"),
+            ],
+            [
+                InlineKeyboardButton(text="Wordyan Played", callback_data=f"astat_ed_{target_id}_wgames"),
+                InlineKeyboardButton(text="Abacus XP", callback_data=f"astat_ed_{target_id}_axp"),
+            ],
+            [
+                InlineKeyboardButton(text="Abacus Solves", callback_data=f"astat_ed_{target_id}_asolves"),
+                InlineKeyboardButton(text="Abacus Played", callback_data=f"astat_ed_{target_id}_aplayed"),
+            ],
+            [
+                InlineKeyboardButton(text="Abacus BR Wins", callback_data=f"astat_ed_{target_id}_awins"),
+            ],
+            [
+                InlineKeyboardButton(text="⬅️ Back", callback_data=f"astat_home_{target_id}"),
+            ],
+        ]
+    )
+
+
+def get_setstats_reset_confirm_kb(target_id: int) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(text="✅ Confirm Reset", callback_data=f"astat_resetdo_{target_id}"),
+                InlineKeyboardButton(text="⬅️ Back", callback_data=f"astat_home_{target_id}"),
+            ]
+        ]
+    )
+
+
+def get_setstats_wizard_menu_kb(target_id: int) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(text="🔤 Wordyan Wizard", callback_data=f"astat_wiz_{target_id}_word"),
+                InlineKeyboardButton(text="🧮 Abacus Wizard", callback_data=f"astat_wiz_{target_id}_abacus"),
+            ],
+            [
+                InlineKeyboardButton(text="⬅️ Back", callback_data=f"astat_home_{target_id}"),
+                InlineKeyboardButton(text="❌ Cancel", callback_data="astat_cancel"),
+            ],
+        ]
+    )
+
+
+def get_setstats_prompt_kb(target_id: int) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(text="⬅️ Back", callback_data=f"astat_home_{target_id}"),
+                InlineKeyboardButton(text="❌ Cancel", callback_data="astat_cancel"),
+            ]
+        ]
+    )
+
+
+def get_setstats_wizard_step_kb(target_id: int) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(text="⏭️ Skip (Keep Current)", callback_data=f"astat_wizskip_{target_id}"),
+            ],
+            [
+                InlineKeyboardButton(text="⬅️ Back", callback_data=f"astat_home_{target_id}"),
+                InlineKeyboardButton(text="❌ Cancel", callback_data="astat_cancel"),
+            ],
+        ]
+    )
+
+
+# ==============================================================================
+# CHAINWORD INTERACTIVE STATS EDITOR (/setchainstats)
+# ==============================================================================
+
+def get_setchainstats_main_kb(target_id: int) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text="✏️ Edit Single Stat", callback_data=f"acstat_single_{target_id}")],
+            [InlineKeyboardButton(text="📝 Set All Stats (Wizard)", callback_data=f"acstat_wiz_{target_id}")],
+            [InlineKeyboardButton(text="⚠️ Reset ChainWord Stats", callback_data=f"acstat_resetask_{target_id}")],
+            [InlineKeyboardButton(text="❌ Cancel", callback_data="acstat_cancel")],
+        ]
+    )
+
+
+def get_setchainstats_single_grid_kb(target_id: int) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(text="Classic Played", callback_data=f"acstat_ed_{target_id}_classic_played"),
+                InlineKeyboardButton(text="Classic Wins", callback_data=f"acstat_ed_{target_id}_classic_wins"),
+            ],
+            [
+                InlineKeyboardButton(text="Elim Played", callback_data=f"acstat_ed_{target_id}_elim_played"),
+                InlineKeyboardButton(text="Elim Wins", callback_data=f"acstat_ed_{target_id}_elim_wins"),
+            ],
+            [
+                InlineKeyboardButton(text="Banned Played", callback_data=f"acstat_ed_{target_id}_banned_played"),
+                InlineKeyboardButton(text="Banned Wins", callback_data=f"acstat_ed_{target_id}_banned_wins"),
+            ],
+            [
+                InlineKeyboardButton(text="Required Played", callback_data=f"acstat_ed_{target_id}_required_played"),
+                InlineKeyboardButton(text="Required Wins", callback_data=f"acstat_ed_{target_id}_required_wins"),
+            ],
+            [
+                InlineKeyboardButton(text="Chaos Played", callback_data=f"acstat_ed_{target_id}_chaos_played"),
+                InlineKeyboardButton(text="Chaos Wins", callback_data=f"acstat_ed_{target_id}_chaos_wins"),
+            ],
+            [
+                InlineKeyboardButton(text="Words Played", callback_data=f"acstat_ed_{target_id}_words_played"),
+                InlineKeyboardButton(text="Longest Word", callback_data=f"acstat_ed_{target_id}_longest_word"),
+            ],
+            [
+                InlineKeyboardButton(text="⬅️ Back", callback_data=f"acstat_home_{target_id}"),
+            ],
+        ]
+    )
+
+
+def get_setchainstats_reset_confirm_kb(target_id: int) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(text="✅ Confirm Reset", callback_data=f"acstat_resetdo_{target_id}"),
+                InlineKeyboardButton(text="⬅️ Back", callback_data=f"acstat_home_{target_id}"),
+            ]
+        ]
+    )
+
+
+def get_setchainstats_prompt_kb(target_id: int) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(text="⬅️ Back", callback_data=f"acstat_home_{target_id}"),
+                InlineKeyboardButton(text="❌ Cancel", callback_data="acstat_cancel"),
+            ]
+        ]
+    )
+
+
+def get_setchainstats_wizard_step_kb(target_id: int) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(text="⏭️ Skip (Keep Current)", callback_data=f"acstat_wizskip_{target_id}"),
+            ],
+            [
+                InlineKeyboardButton(text="⬅️ Back", callback_data=f"acstat_home_{target_id}"),
+                InlineKeyboardButton(text="❌ Cancel", callback_data="acstat_cancel"),
+            ],
+        ]
+    )
