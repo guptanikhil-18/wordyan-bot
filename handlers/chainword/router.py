@@ -45,6 +45,14 @@ from utils.telegram_helpers import (
     safe_edit_reply_markup,
     safe_edit_text,
 )
+from utils.ui_theme import (
+    format_chain_lobby,
+    format_chain_mode_select,
+    format_chain_start,
+    format_chain_turn,
+    format_chain_victory,
+    format_chainstats_card,
+)
 
 logger = logging.getLogger(__name__)
 chainword_router = Router(name="chainword")
@@ -83,23 +91,14 @@ def _format_lobby_text(match: ChainMatch) -> str:
     mode_label, _, mode_desc = CHAIN_MODES[match.mode]
     host = match.players.get(match.host_id)
     host_name = _player_label(host) if host else f"<code>{match.host_id}</code>"
-
-    player_lines = [
-        f"{idx}. {_player_label(p)}"
-        for idx, p in enumerate(match.players.values(), start=1)
-    ]
-    players_block = "\n".join(player_lines) if player_lines else "<i>None</i>"
-
-    return (
-        f"🔗 <b>CHAINWORD LOBBY</b>\n"
-        f"━━━━━━━━━━━━━━━━━━━━\n"
-        f"🎮 <b>Mode:</b> {mode_label}\n"
-        f"📝 <i>{mode_desc}</i>\n"
-        f"👑 <b>Host:</b> {host_name}\n"
-        f"⏱️ <b>Lobby Timer:</b> {CHAIN_LOBBY_TIMEOUT}s (Min {CHAIN_MIN_PLAYERS} players)\n\n"
-        f"👥 <b>Players Joined ({len(match.players)}):</b>\n"
-        f"{players_block}\n\n"
-        f"Tap <b>✅ Join</b> or send <code>/join</code> to enter! (<code>/flee</code> to leave)"
+    player_names = [_player_label(p) for p in match.players.values()]
+    return format_chain_lobby(
+        mode_label=mode_label,
+        mode_desc=mode_desc,
+        host_name=host_name,
+        timeout_sec=CHAIN_LOBBY_TIMEOUT,
+        min_players=CHAIN_MIN_PLAYERS,
+        player_names=player_names,
     )
 
 
@@ -182,18 +181,12 @@ def _build_finalize_payload_locked(
             for uid in match.players
             if uid in winner_ids
         )
-        header = (
-            "🤝 <b>CHAINWORD VICTORY PODIUM (TIE)</b>\n"
-            if len(winner_ids) > 1
-            else "🏆 <b>CHAINWORD VICTORY PODIUM</b>\n"
-        )
         winner_line = (
             f"🥇 <b>Co-Champions:</b> {winner_names}\n"
             if len(winner_ids) > 1
             else f"🥇 <b>Champion:</b> {winner_names}\n"
         )
     else:
-        header = "💀 <b>CHAINWORD MATCH OVER</b>\n"
         winner_line = "🥇 <b>Champion:</b> None\n"
 
     ordered_players = sorted(
@@ -208,26 +201,25 @@ def _build_finalize_payload_locked(
         elif idx == 1 or (idx == 0 and not winner_ids):
             prefix = "🥈 "
         else:
-            prefix = "• "
-        extra = f" | Total Len: <code>{match.cumulative_lengths.get(p.user_id, 0)}</code>" if mode == "elimination" else ""
+            prefix = "🔹 "
+        extra = f" | Len: <code>{match.cumulative_lengths.get(p.user_id, 0)}</code>" if mode == "elimination" else ""
         best = f" | Best: <code>{html.escape(p.longest_word)}</code>" if p.longest_word else ""
         summary_lines.append(
-            f"{prefix}{_player_label(p)} — <code>{p.words_played}</code> words{extra}{best}"
+            f"{prefix}{_player_label(p)} — <code>{p.words_played}</code>w{extra}{best}"
         )
 
     chain_engine.cleanup_match(chat_id)
 
-    text = (
-        f"{header}"
-        f"━━━━━━━━━━━━━━━━━━━━\n"
-        f"{reason_banner}\n"
-        f"{winner_line}"
-        f"🎮 <b>Mode:</b> {mode_label}\n"
-        f"🔗 <b>Total Words Chained:</b> <code>{total_words}</code> (<code>{rounds_played}</code> rounds)\n"
-        f"📏 <b>Longest Word:</b> {longest_line}\n\n"
-        f"📊 <b>Player Stats:</b>\n" + "\n".join(summary_lines) + "\n"
-        f"━━━━━━━━━━━━━━━━━━━━\n"
-        f"💡 Start a new match anytime with <code>/chain</code>!"
+    text = format_chain_victory(
+        is_tie=len(winner_ids) > 1,
+        has_winners=bool(winner_ids),
+        reason_banner=reason_banner,
+        winner_line=winner_line,
+        mode_label=mode_label,
+        total_words=total_words,
+        rounds_played=rounds_played,
+        longest_line=longest_line,
+        summary_lines=summary_lines,
     )
     return {
         "text": text,
@@ -361,16 +353,15 @@ def _advance_state_locked(
     needed_start = match.current_word[-1]
     mode_label, _, _ = CHAIN_MODES[match.mode]
 
-    chaos_note = "⚡ <b>Chaos Constraint Rolled!</b>\n" if match.mode == "chaos" else ""
-    turn_prompt = (
-        f"🔗 <b>CHAINWORD</b> • {mode_label} • <b>Round {match.round_num}</b>\n"
-        f"━━━━━━━━━━━━━━━━━━━━\n"
-        f"👤 <b>Turn:</b> {_player_label(player, mention=True)}\n"
-        f"🔤 <b>Current Word:</b> <code>{match.current_word}</code>\n"
-        f"➡️ Next word must start with: <b>{needed_start}</b>\n"
-        f"{chaos_note}"
-        f"{_format_constraint_lines(match)}\n"
-        f"⏱️ <b>{match.turn_time_limit} seconds</b>"
+    turn_prompt = format_chain_turn(
+        mode_label=mode_label,
+        round_num=match.round_num,
+        player_tag=_player_label(player, mention=True),
+        current_word=match.current_word,
+        needed_start=needed_start,
+        constraint_lines=_format_constraint_lines(match),
+        time_limit=match.turn_time_limit,
+        is_chaos=(match.mode == "chaos"),
     )
     match.timer_task = asyncio.create_task(
         _turn_timeout_task(chat_id, uid, token, match.turn_time_limit, bot)
@@ -476,12 +467,11 @@ def _begin_and_prepare_locked(
     mode_label, time_limit, _ = CHAIN_MODES[match.mode]
     order_text = " → ".join(_player_label(match.players[uid]) for uid in match.turn_order)
     start_word = match.current_word
-    start_banner = (
-        f"🚀 <b>CHAINWORD MATCH STARTED!</b>\n"
-        f"━━━━━━━━━━━━━━━━━━━━\n"
-        f"🎮 <b>Mode:</b> {mode_label} ({time_limit}s/turn)\n"
-        f"🏁 <b>Starting Word:</b> <code>{start_word}</code>\n"
-        f"👥 <b>Turn Order:</b> {order_text}"
+    start_banner = format_chain_start(
+        mode_label=mode_label,
+        time_limit=time_limit,
+        start_word=start_word,
+        order_text=order_text,
     )
     _, turn_prompt, _ = _advance_state_locked(chat_id, match, bot, start_first_turn=True)
     return True, None, start_banner, turn_prompt, None
@@ -614,13 +604,7 @@ async def cmd_chain(message: Message) -> None:
             return
 
     await message.answer(
-        "🔗 <b>CHAINWORD — SELECT GAME MODE</b>\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
-        "🔥 <b>Classic</b> — 20s • Min length +1 every round\n"
-        "📏 <b>Elimination</b> — 20s • Longest words win; lowest total eliminated\n"
-        "🚫 <b>Banned Letter</b> — 20s • Random forbidden letter each round\n"
-        "🎯 <b>Required Letter</b> — 20s • Random required letter each round\n"
-        "⚡ <b>Chaos Mode</b> — 15s • Random constraint every single turn",
+        format_chain_mode_select(),
         reply_markup=get_chain_mode_kb(),
         parse_mode="HTML",
     )
@@ -775,13 +759,7 @@ async def on_chain_all_modes(callback: CallbackQuery) -> None:
 
     await safe_edit_reply_markup(callback.message, reply_markup=None)
     await callback.message.answer(
-        "🔗 <b>CHAINWORD — SELECT GAME MODE</b>\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
-        "🔥 <b>Classic</b> — 20s • Min length +1 every round\n"
-        "📏 <b>Elimination</b> — 20s • Longest words win; lowest total eliminated\n"
-        "🚫 <b>Banned Letter</b> — 20s • Random forbidden letter each round\n"
-        "🎯 <b>Required Letter</b> — 20s • Random required letter each round\n"
-        "⚡ <b>Chaos Mode</b> — 15s • Random constraint every single turn",
+        format_chain_mode_select(),
         reply_markup=get_chain_mode_kb(),
         parse_mode="HTML",
     )
@@ -1236,19 +1214,19 @@ async def cmd_chainstats(message: Message) -> None:
     words_played = int(stats["words_played"])
     longest_word = (stats.get("longest_word") or "").strip() or "—"
 
-    text = (
-        f"🔗 <b>CHAINWORD STATS</b>\n"
-        f"━━━━━━━━━━━━━━━━━━━━\n"
-        f"👤 <b>Player:</b> {html.escape(display_name)}\n\n"
-        f"🎮 <b>Matches Played:</b> <code>{total_played:,}</code>\n"
-        f"🏆 <b>Total Wins:</b> <code>{total_wins:,}</code> (<b>{win_rate}</b>)\n"
-        f"🔤 <b>Valid Words Played:</b> <code>{words_played:,}</code>\n"
-        f"📏 <b>Longest Word:</b> <code>{html.escape(longest_word)}</code>\n\n"
-        f"📊 <b>Mode Breakdown (Played | Wins):</b>\n"
-        f"• 🔥 <b>Classic:</b> <code>{cp} | {cw}</code>\n"
-        f"• 📏 <b>Elimination:</b> <code>{ep} | {ew}</code>\n"
-        f"• 🚫 <b>Banned Letter:</b> <code>{bp} | {bw}</code>\n"
-        f"• 🎯 <b>Required Letter:</b> <code>{rp} | {rw}</code>\n"
-        f"• ⚡ <b>Chaos Mode:</b> <code>{xp} | {xw}</code>"
+    text = format_chainstats_card(
+        display_name=display_name,
+        total_played=total_played,
+        total_wins=total_wins,
+        win_rate=win_rate,
+        words_played=words_played,
+        longest_word=longest_word,
+        mode_rows=[
+            ("Classic", cp, cw),
+            ("Elimination", ep, ew),
+            ("Banned", bp, bw),
+            ("Required", rp, rw),
+            ("Chaos", xp, xw),
+        ],
     )
     await message.answer(text, parse_mode="HTML")

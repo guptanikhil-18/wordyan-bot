@@ -17,18 +17,21 @@ from game_settings import (
 )
 
 
+from utils.ui_theme import build_pagination_row
+
+
 def get_start_hub_kb() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [
                 InlineKeyboardButton(text=BTN_PLAY_WORDYAN, callback_data="hub_wordyan"),
+            ],
+            [
                 InlineKeyboardButton(text=BTN_PLAY_ABACUS, callback_data="hub_abacus"),
-            ],
-            [
                 InlineKeyboardButton(text=BTN_PROFILE, callback_data="hub_profile"),
-                InlineKeyboardButton(text=BTN_LEADERBOARD, callback_data="hub_lb"),
             ],
             [
+                InlineKeyboardButton(text=BTN_LEADERBOARD, callback_data="hub_lb"),
                 InlineKeyboardButton(text=BTN_HELP, callback_data="hub_help"),
             ],
         ]
@@ -137,7 +140,7 @@ def get_leaderboard_kb(game: str, current_period: str = "daily", current_len: st
             callback_data=f"lb_word_{current_len}_lifetime",
         ),
     ]
-    row_modes = [
+    row_modes_1 = [
         InlineKeyboardButton(
             text="4L" + (" ✅" if current_len == "4" else ""),
             callback_data=f"lb_word_4_{current_period}",
@@ -146,6 +149,8 @@ def get_leaderboard_kb(game: str, current_period: str = "daily", current_len: st
             text="5L" + (" ✅" if current_len == "5" else ""),
             callback_data=f"lb_word_5_{current_period}",
         ),
+    ]
+    row_modes_2 = [
         InlineKeyboardButton(
             text="6L" + (" ✅" if current_len == "6" else ""),
             callback_data=f"lb_word_6_{current_period}",
@@ -156,4 +161,4 @@ def get_leaderboard_kb(game: str, current_period: str = "daily", current_len: st
         ),
     ]
 
-    return InlineKeyboardMarkup(inline_keyboard=[game_row, row_time_1, row_time_2, row_modes])
+    return InlineKeyboardMarkup(inline_keyboard=[game_row, row_time_1, row_time_2, row_modes_1, row_modes_2])

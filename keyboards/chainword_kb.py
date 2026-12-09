@@ -12,14 +12,14 @@ def get_chain_mode_kb() -> InlineKeyboardMarkup:
         inline_keyboard=[
             [
                 InlineKeyboardButton(text="🔥 Classic", callback_data="chain_mode_classic"),
+            ],
+            [
                 InlineKeyboardButton(text="📏 Elimination", callback_data="chain_mode_elimination"),
+                InlineKeyboardButton(text="⚡ Chaos", callback_data="chain_mode_chaos"),
             ],
             [
-                InlineKeyboardButton(text="🚫 Banned Letter", callback_data="chain_mode_banned"),
-                InlineKeyboardButton(text="🎯 Required Letter", callback_data="chain_mode_required"),
-            ],
-            [
-                InlineKeyboardButton(text="⚡ Chaos Mode", callback_data="chain_mode_chaos"),
+                InlineKeyboardButton(text="🚫 Banned", callback_data="chain_mode_banned"),
+                InlineKeyboardButton(text="🎯 Required", callback_data="chain_mode_required"),
             ],
             [
                 InlineKeyboardButton(text="❌ Cancel", callback_data="chain_mode_cancel"),
@@ -41,10 +41,10 @@ def get_chain_lobby_kb(chat_id: int) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [
-                InlineKeyboardButton(text="✅ Join", callback_data=f"chain_join_{chat_id}"),
-                InlineKeyboardButton(text="🚀 Start Now", callback_data=f"chain_start_{chat_id}"),
+                InlineKeyboardButton(text="✅ Join Lobby", callback_data=f"chain_join_{chat_id}"),
             ],
             [
+                InlineKeyboardButton(text="🚀 Start", callback_data=f"chain_start_{chat_id}"),
                 InlineKeyboardButton(text="❌ Cancel", callback_data=f"chain_cancel_{chat_id}"),
             ],
         ]

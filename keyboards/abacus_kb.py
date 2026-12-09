@@ -15,10 +15,8 @@ from game_settings import (
 def get_abacus_mode_kb() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
-            [
-                InlineKeyboardButton(text=BTN_ABACUS_CLASSIC, callback_data="mode_classic"),
-                InlineKeyboardButton(text=BTN_ABACUS_ROOM, callback_data="mode_room"),
-            ]
+            [InlineKeyboardButton(text=BTN_ABACUS_CLASSIC, callback_data="mode_classic")],
+            [InlineKeyboardButton(text=BTN_ABACUS_ROOM, callback_data="mode_room")],
         ]
     )
 
@@ -36,8 +34,10 @@ def get_room_lobby_kb(chat_id: int) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [InlineKeyboardButton(text="➕ Join Room", callback_data=f"mp_join_{chat_id}")],
-            [InlineKeyboardButton(text="🚪 Leave Room", callback_data=f"mp_leave_{chat_id}")],
-            [InlineKeyboardButton(text="🚀 Start Game (Host)", callback_data=f"mp_start_{chat_id}")],
+            [
+                InlineKeyboardButton(text="🚀 Start", callback_data=f"mp_start_{chat_id}"),
+                InlineKeyboardButton(text="🚪 Leave", callback_data=f"mp_leave_{chat_id}"),
+            ],
             [InlineKeyboardButton(text="🛑 Cancel Room", callback_data=f"mp_cancel_{chat_id}")],
         ]
     )

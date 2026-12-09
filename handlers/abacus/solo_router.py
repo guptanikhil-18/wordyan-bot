@@ -35,6 +35,11 @@ from utils.telegram_helpers import (
     safe_edit_reply_markup,
 )
 from utils.ttl_cache import invalidate_abacus_caches
+from utils.ui_theme import (
+    format_abacus_question,
+    format_abacus_solo_win,
+    format_abacus_timeout,
+)
 
 logger = logging.getLogger(__name__)
 abacus_solo_router = Router(name="abacus_solo")
@@ -83,7 +88,11 @@ async def _bg_record_solo_answer(
                 badge = get_abacus_badge(new_level)
                 await bot.send_message(
                     chat_id=chat_id,
-                    text=f"🎉 ABACUS LEVEL UP!\n{username_display} reached Level {new_level} ({badge})!",
+                    text=(
+                        f"🎉 <b>ABACUS LEVEL UP!</b>\n"
+                        f"{html.escape(username_display)} reached <b>Level {new_level}</b> ({html.escape(badge)})!"
+                    ),
+                    parse_mode="HTML",
                 )
     except Exception:
         logger.exception("Background record_correct_answer failed for user %s", user_id)
@@ -123,13 +132,14 @@ async def start_new_round(chat_id: int, bot: Bot) -> None:
 
     msg = await bot.send_message(
         chat_id=chat_id,
-        text=(
-            f"🧮 ABACUS\n"
-            f"━━━━━━━━━━━━\n\n"
-            f"🎯 Level Q{level} ({spec.difficulty_name})\n\n"
-            f"{question_text}\n\n"
-            f"⏱️ {spec.time_limit} seconds"
+        text=format_abacus_question(
+            level=level,
+            difficulty_name=spec.difficulty_name,
+            question_text=question_text,
+            time_limit=spec.time_limit,
+            xp_reward=spec.base_xp,
         ),
+        parse_mode="HTML",
     )
 
     async with session.lock:
@@ -177,14 +187,7 @@ async def handle_round_timeout(chat_id: int, round_id: int, bot: Bot) -> None:
     try:
         await bot.send_message(
             chat_id=chat_id,
-            text=(
-                f"⏰ <b>TIME'S UP! — Q{q_level}</b>\n"
-                f"━━━━━━━━━━━━━━━━━━━━\n"
-                f"📐 <b>Solved Equation:</b> <code>{html.escape(solved_eq)}</code>\n"
-                f"🎯 <b>Round Reached:</b> <code>Q{q_level}</code>\n"
-                f"━━━━━━━━━━━━━━━━━━━━\n"
-                f"💡 Tap below or run <code>/game</code> to play again, or <code>/room</code> for Battle Royale!"
-            ),
+            text=format_abacus_timeout(q_level, solved_eq),
             parse_mode="HTML",
             reply_markup=get_abacus_restart_kb(),
         )
@@ -405,41 +408,36 @@ async def handle_solo_answer(message: Message) -> None:
         new_level = calculate_abacus_level(cached["total_xp"])
         if new_level > old_level:
             level_up_badge = get_abacus_badge(new_level)
-        correct_line = f"\n📚 <b>Total Correct:</b> <code>{cached['correct_answers']}</code>"
+        total_correct_val: Optional[int] = int(cached["correct_answers"])
     else:
-        correct_line = ""
+        total_correct_val = None
 
     safe_display = html.escape(username_display)
     speed_str = f"{solve_speed:.2f}s" if solve_speed > 0 else "⚡"
 
+    win_text = format_abacus_solo_win(
+        is_complete=is_session_complete,
+        max_round=ABACUS_CLASSIC_MAX_ROUND,
+        q_level=q_level,
+        solver_display=safe_display,
+        solved_eq=solved_eq,
+        speed_str=speed_str,
+        xp_gain=xp_gain,
+        total_correct=total_correct_val,
+    )
     if is_session_complete:
-        win_text = (
-            f"👑 <b>ABACUS Q1–Q{ABACUS_CLASSIC_MAX_ROUND} CHAMPION!</b>\n"
-            f"━━━━━━━━━━━━━━━━━━━━\n"
-            f"🏆 <b>Solver:</b> {safe_display}\n"
-            f"📐 <b>Final Equation:</b> <code>{html.escape(solved_eq)}</code>\n"
-            f"⚡ <b>Speed:</b> <code>{speed_str}</code>\n"
-            f"⭐ <b>XP Gained:</b> <b>+{xp_gain} XP</b>{correct_line}\n"
-            f"━━━━━━━━━━━━━━━━━━━━\n"
-            f"🎉 Entire Q1–Q{ABACUS_CLASSIC_MAX_ROUND} gauntlet cleared! Play again with <code>/game</code> or try <code>/room</code>!"
-        )
         await message.reply(win_text, parse_mode="HTML", reply_markup=get_abacus_restart_kb())
     else:
-        win_text = (
-            f"⚡ <b>CORRECT! — Q{q_level}</b>\n"
-            f"━━━━━━━━━━━━━━━━━━━━\n"
-            f"🏆 <b>Solver:</b> {safe_display}\n"
-            f"📐 <b>Solved:</b> <code>{html.escape(solved_eq)}</code>\n"
-            f"⚡ <b>Speed:</b> <code>{speed_str}</code>\n"
-            f"⭐ <b>XP Gained:</b> <b>+{xp_gain} XP</b>{correct_line}\n"
-            f"➡️ <i>Next round incoming...</i>"
-        )
         await message.reply(win_text, parse_mode="HTML")
 
     if level_up_badge:
         await message.bot.send_message(
             chat_id=chat.id,
-            text=f"🎉 ABACUS LEVEL UP!\n{username_display} reached Level {new_level} ({level_up_badge})!",
+            text=(
+                f"🎉 <b>ABACUS LEVEL UP!</b>\n"
+                f"{safe_display} reached <b>Level {new_level}</b> ({html.escape(level_up_badge)})!"
+            ),
+            parse_mode="HTML",
         )
 
     asyncio.create_task(

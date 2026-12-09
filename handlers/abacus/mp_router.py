@@ -44,6 +44,12 @@ from utils.telegram_helpers import (
     safe_edit_reply_markup,
 )
 from utils.ttl_cache import invalidate_abacus_caches
+from utils.ui_theme import (
+    format_br_lobby,
+    format_br_podium,
+    format_br_round_start,
+    format_br_turn,
+)
 
 logger = logging.getLogger(__name__)
 abacus_mp_router = Router(name="abacus_mp")
@@ -165,15 +171,7 @@ async def create_room_flow(bot: Bot, chat_id: int, chat_type: str, user: User) -
     safe_host = html.escape(user.first_name or "Player")
     lobby_msg = await bot.send_message(
         chat_id=chat_id,
-        text=(
-            f"👑 <b>BATTLE ROYALE ROOM LOBBY</b>\n"
-            f"━━━━━━━━━━━━━━━━━━━━\n"
-            f"👑 <b>Host:</b> {safe_host}\n"
-            f"🎯 <b>Mode:</b> Elimination (Last Player Standing)\n\n"
-            f"👥 <b>Players Joined (1):</b>\n"
-            f"1. {safe_host}\n\n"
-            f"Tap <b>Join Room</b> below to enter!"
-        ),
+        text=format_br_lobby(safe_host, [safe_host]),
         parse_mode="HTML",
         reply_markup=get_room_lobby_kb(chat_id),
     )
@@ -232,16 +230,14 @@ async def handle_room_callback(callback: CallbackQuery) -> None:
         abacus_mp_manager.user_to_room[user.id] = room_chat_id
         await safe_callback_answer(callback, "Joined the lobby! 🎉")
 
-        player_list = "\n".join([f"{i+1}. {_player_name_html(p)}" for i, p in enumerate(room.players.values())])
+        player_names = [_player_name_html(p) for p in room.players.values()]
         await safe_edit_text(
             callback.message,
-            f"👑 <b>BATTLE ROYALE ROOM LOBBY</b>\n"
-            f"━━━━━━━━━━━━━━━━━━━━\n"
-            f"👑 <b>Host:</b> {_player_name_html(room.players[room.host_id])}\n"
-            f"🎯 <b>Mode:</b> Elimination (Last Player Standing)\n\n"
-            f"👥 <b>Players Joined ({len(room.players)}):</b>\n"
-            f"{player_list}\n\n"
-            f"Waiting for the host to start the match...",
+            format_br_lobby(
+                _player_name_html(room.players[room.host_id]),
+                player_names,
+                waiting_note="Waiting for the host to start the match…",
+            ),
             parse_mode="HTML",
             reply_markup=get_room_lobby_kb(room_chat_id),
         )
@@ -261,15 +257,14 @@ async def handle_room_callback(callback: CallbackQuery) -> None:
         abacus_mp_manager.user_to_room.pop(user.id, None)
         await safe_callback_answer(callback, "You left the room.")
 
-        player_list = "\n".join([f"{i+1}. {_player_name_html(p)}" for i, p in enumerate(room.players.values())])
+        player_names = [_player_name_html(p) for p in room.players.values()]
         await safe_edit_text(
             callback.message,
-            f"👑 <b>BATTLE ROYALE ROOM LOBBY</b>\n"
-            f"━━━━━━━━━━━━━━━━━━━━\n"
-            f"👑 <b>Host:</b> {_player_name_html(room.players[room.host_id])}\n"
-            f"🎯 <b>Mode:</b> Elimination (Last Player Standing)\n\n"
-            f"👥 <b>Players Joined ({len(room.players)}):</b>\n"
-            f"{player_list}\n",
+            format_br_lobby(
+                _player_name_html(room.players[room.host_id]),
+                player_names,
+                waiting_note="Tap <b>Join Room</b> below to enter!",
+            ),
             parse_mode="HTML",
             reply_markup=get_room_lobby_kb(room_chat_id),
         )
@@ -350,12 +345,7 @@ async def init_level_round(chat_id: int, bot: Bot) -> None:
 
     await bot.send_message(
         chat_id=chat_id,
-        text=(
-            f"━━━━━━━━━━━━━━━━━━━━\n"
-            f"🏁 <b>ROUND START: {html.escape(label)}</b>\n"
-            f"Surviving Players: {active_names}\n"
-            f"━━━━━━━━━━━━━━━━━━━━"
-        ),
+        text=format_br_round_start(label, active_names, len(room.round_start_active_ids)),
         parse_mode="HTML",
     )
     await run_next_player_turn(chat_id, bot)
@@ -374,6 +364,7 @@ async def run_next_player_turn(chat_id: int, bot: Bot) -> None:
     current_level = 1
     difficulty_name = ""
 
+    xp_reward = 0
     async with room.lock:
         if abacus_mp_manager.get_room(chat_id) is not room or not room.is_started:
             return
@@ -396,15 +387,18 @@ async def run_next_player_turn(chat_id: int, bot: Bot) -> None:
         q_text, ans = generate_question(effective_level)
         time_limit = spec.time_limit
         difficulty_name = spec.difficulty_name
+        xp_reward = spec.base_xp
 
     try:
         msg = await bot.send_message(
             chat_id=chat_id,
-            text=(
-                f"👤 <b>TURN:</b> {player_tag_html}\n"
-                f"🎯 Level Q{current_level} ({html.escape(difficulty_name)})\n\n"
-                f"{html.escape(q_text)}\n\n"
-                f"⏱️ <code>{time_limit} seconds</code>"
+            text=format_br_turn(
+                player_tag=player_tag_html,
+                current_level=current_level,
+                difficulty_name=difficulty_name,
+                question_text=q_text,
+                time_limit=time_limit,
+                xp_reward=xp_reward,
             ),
             parse_mode="HTML",
         )
@@ -567,14 +561,14 @@ async def evaluate_level_completion(chat_id: int, bot: Bot) -> None:
             abacus_mp_manager.cleanup_room(chat_id)
             await bot.send_message(
                 chat_id=chat_id,
-                text=(
-                    f"💥 <b>BATTLE ROYALE — MATCH OVER!</b>\n"
-                    f"━━━━━━━━━━━━━━━━━━━━\n"
-                    f"💀 All {room.initial_player_count} contenders fell in <b>Round Q1</b>!\n"
-                    f"🥇 <b>Champion:</b> None\n"
-                    f"🛡️ <b>Rounds Survived:</b> <code>0</code>\n"
-                    f"━━━━━━━━━━━━━━━━━━━━\n"
-                    f"💡 Rehost the arena anytime with <code>/room</code>!"
+                text=format_br_podium(
+                    title="BATTLE ROYALE · MATCH OVER",
+                    subtitle=f"💀 All {room.initial_player_count} contenders fell in <b>Q1</b>!",
+                    champion_line="🥇 <b>Champion:</b> None",
+                    runner_up_line="",
+                    rounds_survived=0,
+                    fastest_summary="—",
+                    xp_line="⚡ <b>XP Bonus:</b> <code>+0 XP</code>",
                 ),
                 parse_mode="HTML",
                 reply_markup=get_mp_restart_kb(),
@@ -609,10 +603,10 @@ async def evaluate_level_completion(chat_id: int, bot: Bot) -> None:
                 else ""
             )
 
-            score_lines = "\n".join([
-                f"• {_player_name_html(p)}: <code>{p.cumulative_time:.2f}s</code>"
+            score_lines = [
+                f"🔹 {_player_name_html(p)}: <code>{p.cumulative_time:.2f}s</code>"
                 for p in sorted_candidates
-            ])
+            ]
 
             if len(winners) == 1:
                 w = winners[0]
@@ -621,19 +615,15 @@ async def evaluate_level_completion(chat_id: int, bot: Bot) -> None:
                 xp_detail = f" (<code>+{w_round_xp} XP</code> in rounds)" if w_round_xp > 0 else ""
                 asyncio.create_task(_bg_record_mp_winner([(w.user_id, _player_db_name(w))], bonus_xp))
 
-                text = (
-                    f"🏆 <b>ABACUS BATTLE ROYALE PODIUM</b>\n"
-                    f"━━━━━━━━━━━━━━━━━━━━\n"
-                    f"💥 Everyone fell in <b>Q{completed_level}</b> — fastest total time wins!\n\n"
-                    f"🥇 <b>Champion:</b> {_player_tag_html(w)} (<code>{w.cumulative_time:.2f}s</code>)\n"
-                    f"{runner_up_line}"
-                    f"🛡️ <b>Rounds Survived:</b> <code>{rounds_survived}</code>\n"
-                    f"⚡ <b>Fastest Solve:</b> {fastest_summary}\n"
-                    f"🎁 <b>XP Bonuses:</b> <b>+{bonus_xp} XP</b> Tiebreaker Bonus{xp_detail}\n\n"
-                    f"⏱️ <b>Finalist Times:</b>\n"
-                    f"{score_lines}\n"
-                    f"━━━━━━━━━━━━━━━━━━━━\n"
-                    f"💡 Rehost the arena anytime with <code>/room</code>!"
+                text = format_br_podium(
+                    title="ABACUS BATTLE ROYALE PODIUM",
+                    subtitle=f"💥 Everyone fell in <b>Q{completed_level}</b> — fastest total time wins!",
+                    champion_line=f"🥇 <b>Champion:</b> {_player_tag_html(w)} (<code>{w.cumulative_time:.2f}s</code>)",
+                    runner_up_line=runner_up_line,
+                    rounds_survived=rounds_survived,
+                    fastest_summary=fastest_summary,
+                    xp_line=f"🎁 <b>XP Bonuses:</b> <b>+{bonus_xp} XP</b> Tiebreaker Bonus{xp_detail}",
+                    finalist_lines=score_lines,
                 )
             else:
                 joint_names = " &amp; ".join([f"<b>{_player_name_html(w)}</b>" for w in winners])
@@ -642,19 +632,15 @@ async def evaluate_level_completion(chat_id: int, bot: Bot) -> None:
                     _bg_record_mp_winner([(w.user_id, _player_db_name(w)) for w in winners], bonus_xp)
                 )
 
-                text = (
-                    f"🏆 <b>ABACUS BATTLE ROYALE PODIUM (TIE)</b>\n"
-                    f"━━━━━━━━━━━━━━━━━━━━\n"
-                    f"💥 Everyone fell in <b>Q{completed_level}</b> — dead heat tiebreaker!\n\n"
-                    f"🥇 <b>Joint Champions:</b> {joint_names} (<code>{min_time:.2f}s</code>)\n"
-                    f"{runner_up_line}"
-                    f"🛡️ <b>Rounds Survived:</b> <code>{rounds_survived}</code>\n"
-                    f"⚡ <b>Fastest Solve:</b> {fastest_summary}\n"
-                    f"🎁 <b>XP Bonuses:</b> <b>+{bonus_xp} XP each</b>\n\n"
-                    f"⏱️ <b>Finalist Times:</b>\n"
-                    f"{score_lines}\n"
-                    f"━━━━━━━━━━━━━━━━━━━━\n"
-                    f"💡 Rehost the arena anytime with <code>/room</code>!"
+                text = format_br_podium(
+                    title="ABACUS BATTLE ROYALE PODIUM (TIE)",
+                    subtitle=f"💥 Everyone fell in <b>Q{completed_level}</b> — dead heat tiebreaker!",
+                    champion_line=f"🥇 <b>Joint Champions:</b> {joint_names} (<code>{min_time:.2f}s</code>)",
+                    runner_up_line=runner_up_line,
+                    rounds_survived=rounds_survived,
+                    fastest_summary=fastest_summary,
+                    xp_line=f"🎁 <b>XP Bonuses:</b> <b>+{bonus_xp} XP each</b>",
+                    finalist_lines=score_lines,
                 )
 
             abacus_mp_manager.cleanup_room(chat_id)
@@ -689,17 +675,15 @@ async def evaluate_level_completion(chat_id: int, bot: Bot) -> None:
             w_round_xp = int(stats_map.get(winner.user_id, {}).get("xp_earned", 0))
             xp_detail = f" (<code>+{w_round_xp} XP</code> in rounds)" if w_round_xp > 0 else ""
 
-            text = (
-                f"🏆 <b>ABACUS BATTLE ROYALE PODIUM</b>\n"
-                f"━━━━━━━━━━━━━━━━━━━━\n"
-                f"🥇 <b>Champion:</b> {_player_tag_html(winner)}\n"
-                f"{runner_up_line}"
-                f"🛡️ <b>Rounds Survived:</b> <code>{completed_level}</code> (Cleared Q{completed_level})\n"
-                f"⚡ <b>Fastest Solve:</b> {fastest_summary}\n"
-                f"⏱️ <b>Total Speed Time:</b> <code>{winner.cumulative_time:.2f}s</code>\n"
-                f"🎁 <b>XP Bonuses:</b> <b>+{bonus_xp} XP</b> Champion Bonus{xp_detail}\n"
-                f"━━━━━━━━━━━━━━━━━━━━\n"
-                f"👑 Last player standing! Rehost anytime with <code>/room</code>!"
+            text = format_br_podium(
+                title="ABACUS BATTLE ROYALE PODIUM",
+                subtitle="",
+                champion_line=f"🥇 <b>Champion:</b> {_player_tag_html(winner)}",
+                runner_up_line=runner_up_line,
+                rounds_survived=completed_level,
+                fastest_summary=fastest_summary,
+                xp_line=f"🎁 <b>XP Bonuses:</b> <b>+{bonus_xp} XP</b> Champion Bonus{xp_detail}  |  ⏱️ <code>{winner.cumulative_time:.2f}s</code>",
+                footer="👑 Last player standing! Rehost anytime with <code>/room</code>!",
             )
             abacus_mp_manager.cleanup_room(chat_id)
             await bot.send_message(

@@ -199,15 +199,14 @@ class WordyanEngine:
 
         row = []
         for i in range(length):
-            ch = guess[i].upper()
             if tags[i] == "G":
-                row.append(f"🟢{ch}")
+                row.append("🟢")
             elif tags[i] == "Y":
-                row.append(f"🟡{ch}")
+                row.append("🟡")
             else:
-                row.append(f"⚫{ch}")
+                row.append("⚫")
 
-        return " ".join(row)
+        return "".join(row)
 
     def submit_guess(self, chat_id: int, user_id: int, raw_text: str) -> Tuple[str, Optional[dict]]:
         key = self.session_key(chat_id, user_id)

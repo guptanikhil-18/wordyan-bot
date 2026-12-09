@@ -45,6 +45,12 @@ from utils.telegram_helpers import (
     safe_edit_text,
 )
 from utils.ttl_cache import invalidate_wordyan_caches
+from utils.ui_theme import (
+    format_wordyan_board as _theme_format_wordyan_board,
+    format_wordyan_loss,
+    format_wordyan_start,
+    format_wordyan_win,
+)
 
 logger = logging.getLogger(__name__)
 wordyan_router = Router(name="wordyan")
@@ -99,9 +105,6 @@ async def _bg_record_game_loss(
         logger.exception("Background record_game_loss failed for user %s", user_id)
 
 
-WORDYAN_MAX_VISIBLE_ROWS = 15
-
-
 class _ActiveWordyanGuessFilter(BaseFilter):
     """
     Matches when there is an active Wordyan session for the sender (or shared group)
@@ -128,26 +131,18 @@ def format_wordyan_board(
     length: int,
     used: int,
     include_footer: bool = True,
+    mode_tag: Optional[str] = None,
+    mode_rule: Optional[str] = None,
 ) -> str:
-    left = max(0, WORDYAN_MAX_GUESSES - used)
-    header = (
-        f"🔤 <b>WORDYAN • {length}L</b>  |  🎯 <code>{used}/{WORDYAN_MAX_GUESSES}</code>\n"
-        f"━━━━━━━━━━━━━━━━━━━━"
+    return _theme_format_wordyan_board(
+        guesses=guesses,
+        length=length,
+        used=used,
+        max_guesses=WORDYAN_MAX_GUESSES,
+        include_footer=include_footer,
+        mode_tag=mode_tag,
+        mode_rule=mode_rule,
     )
-
-    history_note = ""
-    visible = guesses
-    if len(guesses) > WORDYAN_MAX_VISIBLE_ROWS:
-        hidden = guesses[:-WORDYAN_MAX_VISIBLE_ROWS]
-        visible = guesses[-WORDYAN_MAX_VISIBLE_ROWS:]
-        tried_words = ", ".join(html.escape(w) for w, _ in hidden)
-        history_note = f"<i>⋯ {len(hidden)} earlier ({tried_words})</i>\n"
-
-    board_lines = "\n".join(line for _, line in visible)
-    parts = [header, f"{history_note}{board_lines}"]
-    if include_footer:
-        parts.append(f"━━━━━━━━━━━━━━━━━━━━\n⏳ <i>{left} guesses left</i>")
-    return "\n".join(parts)
 
 
 async def _is_group_or_bot_admin(message: Message, user_id: int) -> bool:
@@ -183,10 +178,8 @@ async def _start_wordyan_message(message: Message, length: int, state: FSMContex
 
     asyncio.create_task(_prefetch_player_stats(user_id))
     await state.set_state(WordyanStates.playing)
-    group_hint = "\n👥 <i>Anyone in this group can guess!</i>" if chat_id < 0 else ""
     await message.reply(
-        f"🔤 Game started! Guess the <b>{length}-letter word!</b>\n"
-        f"🎯 Chances: <b>{WORDYAN_MAX_GUESSES}</b>{group_hint}",
+        format_wordyan_start(length, WORDYAN_MAX_GUESSES, chat_id < 0),
         parse_mode="HTML",
     )
 
@@ -264,11 +257,9 @@ async def on_length_select(callback: CallbackQuery, state: FSMContext) -> None:
 
     asyncio.create_task(_prefetch_player_stats(user_id))
     await state.set_state(WordyanStates.playing)
-    group_hint = "\n👥 <i>Anyone in this group can guess!</i>" if chat_id < 0 else ""
     await safe_edit_text(
         callback.message,
-        f"🔤 Game started! Guess the <b>{length}-letter word!</b>\n"
-        f"🎯 Chances: <b>{WORDYAN_MAX_GUESSES}</b>{group_hint}",
+        format_wordyan_start(length, WORDYAN_MAX_GUESSES, chat_id < 0),
         parse_mode="HTML",
     )
 
@@ -307,10 +298,8 @@ async def on_wordyan_replay(callback: CallbackQuery, state: FSMContext) -> None:
     await safe_edit_reply_markup(callback.message, reply_markup=None)
     asyncio.create_task(_prefetch_player_stats(user_id))
     await state.set_state(WordyanStates.playing)
-    group_hint = "\n👥 <i>Anyone in this group can guess!</i>" if chat_id < 0 else ""
     await callback.message.answer(
-        f"🔤 Game started! Guess the <b>{length}-letter word!</b>\n"
-        f"🎯 Chances: <b>{WORDYAN_MAX_GUESSES}</b>{group_hint}",
+        format_wordyan_start(length, WORDYAN_MAX_GUESSES, chat_id < 0),
         parse_mode="HTML",
     )
 
@@ -421,17 +410,14 @@ async def handle_wordyan_guesses(message: Message, state: FSMContext) -> None:
 
         winner_tag = f"@{html.escape(user.username)}" if user.username else html.escape(user.first_name or "Player")
         word_len = data["word_len"]
-        secret_word = html.escape(data["secret"].upper())
-        reply_text = (
-            f"🏆 <b>WORDYAN VICTORY!</b>\n"
-            f"━━━━━━━━━━━━━━━━━━━━\n"
-            f"🎉 <b>Winner:</b> {winner_tag}\n"
-            f"🔑 <b>Secret Word:</b> <code>{secret_word}</code>\n"
-            f"🎯 <b>Guesses:</b> <code>{data['used']}/{WORDYAN_MAX_GUESSES}</code>  |  ⏱️ <b>Time:</b> <code>{elapsed:.1f}s</code>\n"
-            f"⭐ <b>XP Earned:</b> <b>+{points} XP</b>\n"
-            f"🎖️ <b>Rank:</b> {html.escape(new_title)}\n"
-            f"━━━━━━━━━━━━━━━━━━━━\n"
-            f"💡 Quick replay: <code>/new{word_len}</code> or <code>/st</code>"
+        reply_text = format_wordyan_win(
+            winner_tag=winner_tag,
+            secret_word=data["secret"],
+            used=data["used"],
+            max_guesses=WORDYAN_MAX_GUESSES,
+            elapsed=elapsed,
+            points=points,
+            rank_title=new_title,
         )
         await message.reply(
             reply_text,
@@ -463,18 +449,13 @@ async def handle_wordyan_guesses(message: Message, state: FSMContext) -> None:
         invalidate_wordyan_caches(user.id)
         player_tag = f"@{html.escape(user.username)}" if user.username else html.escape(user.first_name or "Player")
         word_len = data["word_len"]
-        secret_word = html.escape(data["secret"].upper())
         board_text = format_wordyan_board(data["guesses"], word_len, data["used"], include_footer=False)
-        reply_text = (
-            f"{board_text}\n\n"
-            f"💀 <b>OUT OF GUESSES!</b>\n"
-            f"━━━━━━━━━━━━━━━━━━━━\n"
-            f"👤 <b>Player:</b> {player_tag}\n"
-            f"🔑 <b>Secret Word:</b> <code>{secret_word}</code>\n"
-            f"🎯 <b>Guesses:</b> <code>{data['used']}/{WORDYAN_MAX_GUESSES}</code>\n"
-            f"⭐ <b>XP Earned:</b> <code>+0 XP</code>\n"
-            f"━━━━━━━━━━━━━━━━━━━━\n"
-            f"💡 Try again with <code>/new{word_len}</code> or <code>/st</code>"
+        reply_text = format_wordyan_loss(
+            board_text=board_text,
+            player_tag=player_tag,
+            secret_word=data["secret"],
+            used=data["used"],
+            max_guesses=WORDYAN_MAX_GUESSES,
         )
         await message.reply(
             reply_text,

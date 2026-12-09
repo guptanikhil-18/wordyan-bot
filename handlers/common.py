@@ -67,6 +67,12 @@ from utils.ttl_cache import (
     abacus_lb_cache,
     seen_chat_cache,
 )
+from utils.ui_theme import (
+    format_abacus_leaderboard,
+    format_abacus_profile,
+    format_wordyan_leaderboard,
+    format_wordyan_profile,
+)
 
 logger = logging.getLogger(__name__)
 common_router = Router(name="common")
@@ -146,36 +152,17 @@ def _format_wordyan_profile_text(profile, global_rank: int, display_name: str) -
     total_points = mode_sum if mode_sum > 0 else int(profile.get("total_score", 0))
 
     prog = get_wordyan_rank_progress(total_points, p4, p5, p6)
-
-    if prog["is_max"]:
-        next_block = "👑 <b>Max Rank Reached!</b>"
-    else:
-        t_req = prog["next_total_req"]
-        m_req = prog["next_mode_req"]
-        t_status = "✅" if prog["total_left"] == 0 else f"⏳ {prog['total_left']:,} left"
-        s4 = "✅" if prog["left_4l"] == 0 else f"⏳ {prog['left_4l']:,} left"
-        s5 = "✅" if prog["left_5l"] == 0 else f"⏳ {prog['left_5l']:,} left"
-        s6 = "✅" if prog["left_6l"] == 0 else f"⏳ {prog['left_6l']:,} left"
-        next_block = (
-            f"🎯 <b>Next Rank: {prog['next_title']}</b>\n"
-            f"• Total: <b>{total_points:,} / {t_req:,}</b> ({t_status})\n"
-            f"• 4L Min: <b>{p4:,} / {m_req:,}</b> ({s4})\n"
-            f"• 5L Min: <b>{p5:,} / {m_req:,}</b> ({s5})\n"
-            f"• 6L Min: <b>{p6:,} / {m_req:,}</b> ({s6})"
-        )
-
-    return (
-        f"🔤 <b>WORDYAN PROFILE</b>\n"
-        f"━━━━━━━━━━━━━━━━━━━━\n"
-        f"👤 <b>{header_name}</b>\n"
-        f"🏆 Global Rank: <b>#{global_rank}</b>\n"
-        f"🎖️ Wordyan Rank: <b>{prog['title']}</b>\n\n"
-        f"{next_block}\n\n"
-        f"⭐ Total Points: <b>{total_points:,}</b>\n\n"
-        f"📊 <b>Mode Breakdown:</b>\n"
-        f"• <b>4L:</b> {p4:,} pts • {w4:,} wins\n"
-        f"• <b>5L:</b> {p5:,} pts • {w5:,} wins\n"
-        f"• <b>6L:</b> {p6:,} pts • {w6:,} wins"
+    return format_wordyan_profile(
+        header_name=header_name,
+        global_rank=global_rank,
+        prog=prog,
+        total_points=total_points,
+        p4=p4,
+        w4=w4,
+        p5=p5,
+        w5=w5,
+        p6=p6,
+        w6=w6,
     )
 
 
@@ -187,17 +174,18 @@ def _format_abacus_profile_text(player, rank: int, display_name: str) -> str:
     win_rate = f"{(mp_wins / mp_played * 100):.1f}%" if mp_played > 0 else "0.0%"
     safe_name = html.escape(display_name)
 
-    return (
-        f"🧮 <b>ABACUS PROFILE: {safe_name}</b>\n"
-        f"━━━━━━━━━━━━━━━━━━━━\n"
-        f"🏆 Global Rank: <b>#{rank}</b>\n"
-        f"🎖️ {badge} (Level {level})\n"
-        f"⭐ Abacus XP: <b>{player['total_xp']:,}</b>\n"
-        f"📈 Next Level: <b>{next_xp:,} XP</b> ({xp_needed:,} left)\n\n"
-        f"⚡ <b>Classic Solo:</b>\n"
-        f"✅ Solved: <b>{player['correct_answers']:,}</b>\n\n"
-        f"👑 <b>Battle Royale:</b>\n"
-        f"🎮 Matches: <b>{mp_played}</b> | 🏆 Wins: <b>{mp_wins}</b> ({win_rate})"
+    return format_abacus_profile(
+        safe_name=safe_name,
+        rank=rank,
+        badge=badge,
+        level=level,
+        total_xp=int(player["total_xp"]),
+        next_xp=int(next_xp),
+        xp_needed=int(xp_needed),
+        correct_answers=int(player["correct_answers"]),
+        mp_played=int(mp_played),
+        mp_wins=int(mp_wins),
+        win_rate=win_rate,
     )
 
 
@@ -215,13 +203,29 @@ async def build_abacus_profile_text(user_id: int, username: str | None, display_
 # LEADERBOARD BUILDERS (Separate Wordyan & Abacus Boards)
 # ==============================================================================
 
-async def build_wordyan_lb_text(period: str, length_tag: str) -> str:
+async def build_wordyan_lb_text(
+    period: str,
+    length_tag: str,
+    viewer_id: int | None = None,
+) -> str:
     cache_key = (period, length_tag)
     rows = wordyan_lb_cache.get(cache_key)
     if rows is None:
         len_filter = int(length_tag) if length_tag.isdigit() else None
         rows = await get_wordyan_leaderboard(period, len_filter, limit=WORDYAN_LEADERBOARD_LIMIT)
         wordyan_lb_cache.set(cache_key, rows)
+
+    viewer_rank: int | None = None
+    if viewer_id is not None:
+        for idx, r in enumerate(rows, start=1):
+            if r.get("user_id") == viewer_id:
+                viewer_rank = idx
+                break
+        if viewer_rank is None:
+            try:
+                viewer_rank = await get_wordyan_global_rank(viewer_id)
+            except Exception:
+                viewer_rank = None
 
     title_time = {
         "daily": "DAILY",
@@ -230,42 +234,39 @@ async def build_wordyan_lb_text(period: str, length_tag: str) -> str:
         "lifetime": "LIFETIME",
     }.get(period, "DAILY")
 
-    mode_title = f"{length_tag}-LETTER" if length_tag.isdigit() else "OVERALL"
-    text = f"🔤 <b>WORDYAN {title_time} LEADERBOARD ({mode_title})</b>\n━━━━━━━━━━━━━━━━━━━━\n"
-    if not rows:
-        text += "No scores recorded in this category yet.\n"
-    else:
-        medals = ["🥇", "🥈", "🥉"]
-        for idx, r in enumerate(rows, start=1):
-            badge = medals[idx - 1] if idx <= 3 else f"<code>#{idx}</code>"
-            raw_name = r["first_name"] or (f"@{r['username']}" if r["username"] else "Player")
-            safe_name = html.escape(raw_name)
-            text += f"{badge} <b>{safe_name}</b> — <code>{r['score']:,} pts</code> <i>({r['wins']} wins)</i>\n"
-
-    text += "━━━━━━━━━━━━━━━━━━━━"
-    return text
+    mode_title = f"{length_tag}L" if length_tag.isdigit() else "OVERALL"
+    return format_wordyan_leaderboard(
+        title_time=title_time,
+        mode_title=mode_title,
+        rows=rows,
+        viewer_rank=viewer_rank,
+    )
 
 
-async def build_abacus_lb_text() -> str:
+async def build_abacus_lb_text(viewer_id: int | None = None) -> str:
     rows = abacus_lb_cache.get("abacus")
     if rows is None:
         rows = await get_abacus_leaderboard(limit=ABACUS_LEADERBOARD_LIMIT)
         abacus_lb_cache.set("abacus", rows)
-    if not rows:
-        return "🧮 <b>ABACUS LEADERBOARD</b>\n━━━━━━━━━━━━━━━━━━━━\nNo players on the leaderboard yet!"
 
-    rank_icons = {1: "🥇", 2: "🥈", 3: "🥉"}
-    lines = ["🧮 <b>ABACUS LEADERBOARD</b>\n━━━━━━━━━━━━━━━━━━━━\n"]
-    for i, row in enumerate(rows, 1):
-        lvl = calculate_abacus_level(row["total_xp"])
-        badge = get_abacus_badge(lvl)
-        icon = rank_icons.get(i, f"#{i}")
-        display_name = f"@{row['username']}" if row["username"] else f"User {row['user_id']}"
-        lines.append(
-            f"{icon} <b>{html.escape(display_name)}</b>\n"
-            f"   {badge} • Lv. {lvl} • <code>{row['total_xp']:,} XP</code>\n"
-        )
-    return "\n".join(lines).strip()
+    viewer_rank: int | None = None
+    if viewer_id is not None:
+        for idx, r in enumerate(rows, start=1):
+            if r.get("user_id") == viewer_id:
+                viewer_rank = idx
+                break
+        if viewer_rank is None:
+            try:
+                viewer_rank = await get_abacus_rank(viewer_id)
+            except Exception:
+                viewer_rank = None
+
+    return format_abacus_leaderboard(
+        rows=rows,
+        calc_level_fn=calculate_abacus_level,
+        get_badge_fn=get_abacus_badge,
+        viewer_rank=viewer_rank,
+    )
 
 
 # ==============================================================================
@@ -489,7 +490,8 @@ async def on_hub_callback(callback: CallbackQuery) -> None:
         )
 
     elif action == "hub_lb":
-        text = await build_wordyan_lb_text("daily", "all")
+        uid = callback.from_user.id if callback.from_user else None
+        text = await build_wordyan_lb_text("daily", "all", viewer_id=uid)
         await safe_edit_text(
             callback.message,
             text,
@@ -575,7 +577,8 @@ async def on_profile_tab(callback: CallbackQuery) -> None:
 
 @common_router.message(Command("leaderboard", "lb"))
 async def cmd_leaderboard(message: Message) -> None:
-    text = await build_wordyan_lb_text("daily", "all")
+    uid = message.from_user.id if message.from_user else None
+    text = await build_wordyan_lb_text("daily", "all", viewer_id=uid)
     await message.answer(
         text,
         reply_markup=get_leaderboard_kb("word", "daily", "all"),
@@ -587,9 +590,10 @@ async def cmd_leaderboard(message: Message) -> None:
 async def on_leaderboard_switch(callback: CallbackQuery) -> None:
     asyncio.create_task(safe_callback_answer(callback))
     data = callback.data
+    uid = callback.from_user.id if callback.from_user else None
 
     if data == "lb_abacus":
-        text = await build_abacus_lb_text()
+        text = await build_abacus_lb_text(viewer_id=uid)
         await safe_edit_text(
             callback.message,
             text,
@@ -603,7 +607,7 @@ async def on_leaderboard_switch(callback: CallbackQuery) -> None:
     length_tag = parts[2]
     period = parts[3]
 
-    text = await build_wordyan_lb_text(period, length_tag)
+    text = await build_wordyan_lb_text(period, length_tag, viewer_id=uid)
     await safe_edit_text(
         callback.message,
         text,

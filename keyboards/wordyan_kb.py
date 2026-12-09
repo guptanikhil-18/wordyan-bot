@@ -11,8 +11,10 @@ def get_wordyan_length_kb() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [
+                InlineKeyboardButton(text="🟣 5 Letters (Classic)", callback_data="len_5"),
+            ],
+            [
                 InlineKeyboardButton(text="4 Letters", callback_data="len_4"),
-                InlineKeyboardButton(text="5 Letters", callback_data="len_5"),
                 InlineKeyboardButton(text="6 Letters", callback_data="len_6"),
             ],
             [
