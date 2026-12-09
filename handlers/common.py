@@ -126,19 +126,18 @@ def _format_wordyan_profile_text(profile, global_rank: int, display_name: str) -
 
     if not profile:
         return (
-            f"🔤 <b>WORDYAN PROFILE: {safe_fallback}</b>\n"
-            f"━━━━━━━━━━━━━━━━━━━━\n"
-            f"No Wordyan games played yet.\n"
+            f"🟣 <b>WORDYAN PROFILE</b>\n"
+            f"━━━━━━━━━━━━━━━━\n"
+            f"👑 <b>{safe_fallback}</b>\n\n"
+            f"<i>No Wordyan games played yet.</i>\n"
             f"Start playing with <code>/new4</code>, <code>/new5</code>, <code>/new6</code> or <code>/st</code>!"
         )
 
-    first_name = profile.get("first_name")
-    username = profile.get("username")
-    if first_name and username:
-        header_name = f"{html.escape(first_name)} (@{html.escape(username)})"
-    elif first_name:
+    first_name = (profile.get("first_name") or "").strip()
+    username = (profile.get("username") or "").strip().lstrip("@")
+    if first_name and first_name not in ("-", "@-"):
         header_name = html.escape(first_name)
-    elif username:
+    elif username and username != "-":
         header_name = f"@{html.escape(username)}"
     else:
         header_name = safe_fallback
@@ -220,10 +219,12 @@ async def build_wordyan_lb_text(
         wordyan_lb_cache.set(cache_key, rows)
 
     viewer_rank: int | None = None
+    viewer_xp: int | None = None
     if viewer_id is not None:
         for idx, r in enumerate(rows, start=1):
             if r.get("user_id") == viewer_id:
                 viewer_rank = idx
+                viewer_xp = int(r.get("score", 0))
                 break
         if viewer_rank is None:
             try:
@@ -235,7 +236,7 @@ async def build_wordyan_lb_text(
         "daily": "DAILY",
         "weekly": "WEEKLY",
         "monthly": "MONTHLY",
-        "lifetime": "LIFETIME",
+        "lifetime": "ALL TIME",
     }.get(period, "DAILY")
 
     mode_title = f"{length_tag}L" if length_tag.isdigit() else "OVERALL"
@@ -244,6 +245,7 @@ async def build_wordyan_lb_text(
         mode_title=mode_title,
         rows=rows,
         viewer_rank=viewer_rank,
+        viewer_xp=viewer_xp,
     )
 
 
@@ -254,10 +256,12 @@ async def build_abacus_lb_text(viewer_id: int | None = None) -> str:
         abacus_lb_cache.set("abacus", rows)
 
     viewer_rank: int | None = None
+    viewer_xp: int | None = None
     if viewer_id is not None:
         for idx, r in enumerate(rows, start=1):
             if r.get("user_id") == viewer_id:
                 viewer_rank = idx
+                viewer_xp = int(r.get("total_xp", 0))
                 break
         if viewer_rank is None:
             try:
@@ -270,6 +274,7 @@ async def build_abacus_lb_text(viewer_id: int | None = None) -> str:
         calc_level_fn=calculate_abacus_level,
         get_badge_fn=get_abacus_badge,
         viewer_rank=viewer_rank,
+        viewer_xp=viewer_xp,
     )
 
 

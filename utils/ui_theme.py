@@ -47,6 +47,37 @@ def _truncate_name(name: str, max_len: int = 14) -> str:
     return clean[: max_len - 1] + "…"
 
 
+def _strip_leading_emoji(title: str) -> str:
+    """Strips leading non-ASCII/symbol prefix from rank titles for clean typography."""
+    clean = (title or "").strip()
+    while clean and not clean[0].isalnum():
+        clean = clean[1:].lstrip()
+    return clean or (title or "").strip()
+
+
+def resolve_display_name(row: Dict[str, Any], fallback_idx: Optional[int] = None) -> str:
+    """
+    Resolves player display name:
+    full_name / first_name -> @username -> Player #<id_suffix> -> Player <idx>.
+    Never renders '@-' or '-'.
+    """
+    for key in ("full_name", "first_name"):
+        val = (row.get(key) or "").strip()
+        if val and val not in ("-", "@-"):
+            return val
+
+    uname = (row.get("username") or "").strip().lstrip("@")
+    if uname and uname != "-":
+        return uname
+
+    uid = row.get("user_id")
+    if uid is not None:
+        return f"Player #{str(uid)[-4:]}"
+    if fallback_idx is not None:
+        return f"Player {fallback_idx}"
+    return "Player"
+
+
 def build_pagination_row(
     prefix: str,
     page: int,
@@ -133,6 +164,11 @@ def format_error(
 ) -> str:
     """Permission / restriction / error card."""
     return format_game_feedback(icon, title, detail, subject=subject, multiline=multiline)
+
+
+def format_fast_feedback(icon: str, subject: str, reason: str) -> str:
+    """Strict 1-line gameplay rejection feedback (e.g., ❌ <b>CRINGE</b> — not in dictionary)."""
+    return f"{icon} <b>{esc(subject)}</b> — {reason}"
 
 
 # ==============================================================================
@@ -401,11 +437,11 @@ def format_chainstats_card(
     mode_rows: Sequence[Tuple[str, int, int]],
 ) -> str:
     """
-    Renders /chainstats with line-by-line inline <code> alignment (no <pre>).
+    Renders /chainstats in the Premium Minimal + Competitive Gaming layout.
     mode_rows: list of (label, played, wins).
     """
     row_lines = [
-        f"{ACCENT_DIAMOND} <code>{esc(f'{label:<11} {played:>4}P · {wins:>3}W')}</code>"
+        f"{ACCENT_DIAMOND} <b>{esc(label)}:</b> <code>{wins:,} Win{'s' if wins != 1 else ''} · {played:,} Played</code>"
         for label, played, wins in mode_rows
     ]
     rows_block = "\n".join(row_lines)
@@ -413,10 +449,11 @@ def format_chainstats_card(
     return (
         f"{ACCENT_PURPLE} <b>CHAINWORD STATS</b>\n"
         f"{DIVIDER}\n"
-        f"{ACCENT_CROWN} <b>Player:</b> {esc(display_name)}\n"
-        f"🎮 <b>Matches:</b> <code>{total_played:,}</code>  |  🏆 <b>Wins:</b> <code>{total_wins:,}</code> (<b>{win_rate}</b>)\n"
-        f"🔤 <b>Words:</b> <code>{words_played:,}</code>  |  📏 <b>Best:</b> <code>{esc(longest_word)}</code>\n"
-        f"{SUB_DIVIDER}\n"
+        f"{ACCENT_CROWN} <b>{esc(display_name)}</b>\n"
+        f"🏆 <b>WIN RATE:</b> <code>{win_rate}</code> <i>({total_wins:,}W / {total_played:,}P)</i>\n"
+        f"🔤 <b>WORDS LINKED:</b> <code>{words_played:,}</code>\n"
+        f"📏 <b>LONGEST WORD:</b> <code>{esc(longest_word)}</code>\n\n"
+        f"📊 <b>MODE BREAKDOWN</b>\n"
         f"{rows_block}"
     )
 
@@ -588,41 +625,41 @@ def format_wordyan_profile(
     p6: int,
     w6: int,
 ) -> str:
+    rank_num = int(prog.get("rank", 1))
+    curr_tier = _strip_leading_emoji(prog.get("title", "Newbie"))
+
     if prog["is_max"]:
-        next_block = f"{ACCENT_CROWN} <b>Max Rank Reached!</b>\n<code>{progress_bar(1, 1)}</code> <b>100%</b>"
+        next_block = (
+            f"🎯 <b>MAX TIER REACHED</b>\n"
+            f"<code>{progress_bar(1, 1)}</code> <b>100%</b>"
+        )
     else:
         t_req = prog["next_total_req"]
-        m_req = prog["next_mode_req"]
         bar = progress_bar(total_points, t_req)
         pct = min(100, int((total_points / t_req) * 100)) if t_req > 0 else 100
-        t_status = "✅" if prog["total_left"] == 0 else f"<code>{prog['total_left']:,}</code> left"
-        s4 = "✅" if prog["left_4l"] == 0 else f"<code>{prog['left_4l']:,}</code> left"
-        s5 = "✅" if prog["left_5l"] == 0 else f"<code>{prog['left_5l']:,}</code> left"
-        s6 = "✅" if prog["left_6l"] == 0 else f"<code>{prog['left_6l']:,}</code> left"
+        next_tier = _strip_leading_emoji(prog.get("next_title", "")).upper()
+        xp_left = max(0, int(prog.get("total_left", max(0, t_req - total_points))))
         next_block = (
-            f"🎯 <b>Next: {esc(prog['next_title'])}</b>\n"
+            f"🎯 <b>NEXT TIER · {esc(next_tier)}</b>\n"
             f"<code>{bar}</code> <b>{pct}%</b>\n"
-            f"• Total: <b>{total_points:,}/{t_req:,}</b> ({t_status})\n"
-            f"• 4L: <code>{p4:,}/{m_req:,}</code> ({s4})\n"
-            f"• 5L: <code>{p5:,}/{m_req:,}</code> ({s5})\n"
-            f"• 6L: <code>{p6:,}/{m_req:,}</code> ({s6})"
+            f"<code>{total_points:,} / {t_req:,} XP</code> · <i>{xp_left:,} XP left</i>"
         )
 
     mode_rows = "\n".join([
-        f"{ACCENT_DIAMOND} <code>{f'4L   {p4:>7,} XP · {w4:>4,}W'}</code>",
-        f"{ACCENT_DIAMOND} <code>{f'5L   {p5:>7,} XP · {w5:>4,}W'}</code>",
-        f"{ACCENT_DIAMOND} <code>{f'6L   {p6:>7,} XP · {w6:>4,}W'}</code>",
+        f"{ACCENT_DIAMOND} <b>4 Letter:</b> <code>{w4:,} Win{'s' if w4 != 1 else ''} · {p4:,} XP</code>",
+        f"{ACCENT_DIAMOND} <b>5 Letter:</b> <code>{w5:,} Win{'s' if w5 != 1 else ''} · {p5:,} XP</code>",
+        f"{ACCENT_DIAMOND} <b>6 Letter:</b> <code>{w6:,} Win{'s' if w6 != 1 else ''} · {p6:,} XP</code>",
     ])
 
     return (
-        f"{ACCENT_PURPLE} <b>WORDYAN PROFILE</b>\n"
+        f"{ACCENT_PURPLE} <b>WORDYAN PROFILE</b> · <code>LVL {rank_num:02d}</code>\n"
         f"{DIVIDER}\n"
         f"{ACCENT_CROWN} <b>{header_name}</b>\n"
-        f"🏆 <b>Global Rank:</b> <code>#{global_rank}</code>  |  🎖️ {esc(prog['title'])}\n"
-        f"{ACCENT_BOLT} <b>Total Points:</b> <code>{total_points:,}</code>\n"
-        f"{SUB_DIVIDER}\n"
-        f"{next_block}\n"
-        f"{SUB_DIVIDER}\n"
+        f"🏆 <b>GLOBAL RANK:</b> <code>#{global_rank:02d}</code>\n\n"
+        f"{ACCENT_BOLT} <b>TOTAL XP:</b> <code>{total_points:,} XP</code>\n"
+        f"🎖 <b>CURRENT TIER:</b> {esc(curr_tier)}\n\n"
+        f"{next_block}\n\n"
+        f"📊 <b>MODE BREAKDOWN</b>\n"
         f"{mode_rows}"
     )
 
@@ -642,22 +679,23 @@ def format_abacus_profile(
 ) -> str:
     bar = progress_bar(total_xp, next_xp) if next_xp > 0 else progress_bar(1, 1)
     pct = min(100, int((total_xp / next_xp) * 100)) if next_xp > 0 else 100
-    stats_rows = "\n".join([
-        f"{ACCENT_DIAMOND} <code>{f'Solo Solved {correct_answers:>10,}'}</code>",
-        f"{ACCENT_DIAMOND} <code>{f'BR Matches  {mp_played:>10,}'}</code>",
-        f"{ACCENT_DIAMOND} <code>{f'BR Wins     {mp_wins:>5,} ({win_rate})'}</code>",
-    ])
+    curr_tier = _strip_leading_emoji(badge)
+    next_lvl = level + 1
+
     return (
-        f"{ACCENT_BLUE} <b>ABACUS PROFILE</b>\n"
+        f"{ACCENT_BLUE} <b>ABACUS PROFILE</b> · <code>LVL {level:02d}</code>\n"
         f"{DIVIDER}\n"
         f"{ACCENT_CROWN} <b>{safe_name}</b>\n"
-        f"🏆 <b>Global Rank:</b> <code>#{rank}</code>  |  🎖️ {esc(badge)} (<code>Lv.{level}</code>)\n"
-        f"{ACCENT_BOLT} <b>Total XP:</b> <code>{total_xp:,}</code>\n"
-        f"{SUB_DIVIDER}\n"
-        f"📈 <b>Next Level:</b> <code>{next_xp:,} XP</code> (<code>{xp_needed:,}</code> left)\n"
+        f"🏆 <b>GLOBAL RANK:</b> <code>#{rank:02d}</code>\n\n"
+        f"{ACCENT_BOLT} <b>TOTAL XP:</b> <code>{total_xp:,} XP</code>\n"
+        f"🎖 <b>CURRENT TIER:</b> {esc(curr_tier)}\n\n"
+        f"📈 <b>NEXT LEVEL · LVL {next_lvl:02d}</b>\n"
         f"<code>{bar}</code> <b>{pct}%</b>\n"
-        f"{SUB_DIVIDER}\n"
-        f"{stats_rows}"
+        f"<code>{total_xp:,} / {next_xp:,} XP</code> · <i>{xp_needed:,} XP left</i>\n\n"
+        f"📊 <b>CAREER STATS</b>\n"
+        f"{ACCENT_DIAMOND} <b>Solo Solved:</b> <code>{correct_answers:,}</code>\n"
+        f"{ACCENT_DIAMOND} <b>BR Matches:</b> <code>{mp_played:,}</code>\n"
+        f"{ACCENT_DIAMOND} <b>BR Wins:</b> <code>{mp_wins:,}</code> <i>({win_rate})</i>"
     )
 
 
@@ -666,33 +704,38 @@ def format_wordyan_leaderboard(
     mode_title: str,
     rows: Sequence[Dict[str, Any]],
     viewer_rank: Optional[int] = None,
+    viewer_xp: Optional[int] = None,
 ) -> str:
     lines = [
-        f"{ACCENT_PURPLE} <b>WORDYAN · {title_time} ({mode_title})</b>",
+        f"{ACCENT_PURPLE} <b>WORDYAN LEADERBOARD</b>",
+        f"<code>{esc(title_time)} · {esc(mode_title)}</code>",
         DIVIDER,
     ]
     if not rows:
         lines.append("<i>No scores recorded in this category yet.</i>")
     else:
         medals = ["🥇", "🥈", "🥉"]
-        row_lines: List[str] = []
+        rest_lines: List[str] = []
         for idx, r in enumerate(rows, start=1):
-            raw_name = r["first_name"] or (f"@{r['username']}" if r["username"] else "Player")
+            name = resolve_display_name(r, fallback_idx=idx)
+            score = int(r.get("score", 0))
+            wins = int(r.get("wins", 0))
             if idx <= 3:
                 lines.append(
-                    f"{medals[idx - 1]} <b>{esc(raw_name)}</b> — <code>{r['score']:,} pts</code> <i>({r['wins']}w)</i>"
+                    f"{medals[idx - 1]} <b>{esc(name)}</b> — <code>{score:,} XP · {wins}W</code>"
                 )
             else:
-                short_name = _truncate_name(raw_name, 12)
-                row_str = f"#{idx:<2} {short_name:<12} {r['score']:>6,} · {r['wins']:>2}w"
-                row_lines.append(f"{ACCENT_DIAMOND} <code>{esc(row_str)}</code>")
-        if row_lines:
-            lines.append(SUB_DIVIDER)
-            lines.extend(row_lines)
+                rest_lines.append(
+                    f"<code>{idx:02d}</code> · <b>{esc(name)}</b> — <code>{score:,} XP · {wins}W</code>"
+                )
+        if rest_lines:
+            lines.append("")
+            lines.extend(rest_lines)
 
     lines.append(DIVIDER)
     if viewer_rank and viewer_rank > 0:
-        lines.append(f"📍 <b>YOUR POSITION:</b> <code>#{viewer_rank}</code>")
+        xp_part = f" · <code>{viewer_xp:,} XP</code>" if viewer_xp is not None else ""
+        lines.append(f"📍 <b>YOUR POSITION:</b> <code>#{viewer_rank:02d}</code>{xp_part}")
     else:
         lines.append("📍 <b>YOUR POSITION:</b> <i>Unranked</i>")
     return "\n".join(lines)
@@ -703,35 +746,38 @@ def format_abacus_leaderboard(
     calc_level_fn: Callable[[int], int],
     get_badge_fn: Callable[[int], str],
     viewer_rank: Optional[int] = None,
+    viewer_xp: Optional[int] = None,
 ) -> str:
     lines = [
         f"{ACCENT_BLUE} <b>ABACUS LEADERBOARD</b>",
+        "<code>GLOBAL · ALL TIME</code>",
         DIVIDER,
     ]
     if not rows:
         lines.append("<i>No players on the leaderboard yet!</i>")
     else:
         medals = ["🥇", "🥈", "🥉"]
-        row_lines: List[str] = []
+        rest_lines: List[str] = []
         for idx, row in enumerate(rows, start=1):
-            lvl = calc_level_fn(row["total_xp"])
-            badge = get_badge_fn(lvl)
-            display_name = f"@{row['username']}" if row["username"] else f"User {row['user_id']}"
+            xp = int(row.get("total_xp", 0))
+            lvl = calc_level_fn(xp)
+            name = resolve_display_name(row, fallback_idx=idx)
             if idx <= 3:
                 lines.append(
-                    f"{medals[idx - 1]} <b>{esc(display_name)}</b> · {esc(badge)} <code>Lv.{lvl}</code> · <code>{row['total_xp']:,} XP</code>"
+                    f"{medals[idx - 1]} <b>{esc(name)}</b> · <code>Lv.{lvl}</code> — <code>{xp:,} XP</code>"
                 )
             else:
-                short_name = _truncate_name(display_name, 12)
-                row_str = f"#{idx:<2} {short_name:<12} Lv.{lvl:<2} · {row['total_xp']:>6,}"
-                row_lines.append(f"{ACCENT_DIAMOND} <code>{esc(row_str)}</code>")
-        if row_lines:
-            lines.append(SUB_DIVIDER)
-            lines.extend(row_lines)
+                rest_lines.append(
+                    f"<code>{idx:02d}</code> · <b>{esc(name)}</b> · <code>Lv.{lvl}</code> — <code>{xp:,} XP</code>"
+                )
+        if rest_lines:
+            lines.append("")
+            lines.extend(rest_lines)
 
     lines.append(DIVIDER)
     if viewer_rank and viewer_rank > 0:
-        lines.append(f"📍 <b>YOUR POSITION:</b> <code>#{viewer_rank}</code>")
+        xp_part = f" · <code>{viewer_xp:,} XP</code>" if viewer_xp is not None else ""
+        lines.append(f"📍 <b>YOUR POSITION:</b> <code>#{viewer_rank:02d}</code>{xp_part}")
     else:
         lines.append("📍 <b>YOUR POSITION:</b> <i>Unranked</i>")
     return "\n".join(lines)

@@ -50,9 +50,9 @@ from utils.ttl_cache import invalidate_wordyan_caches
 from utils.ui_theme import (
     esc,
     format_error,
+    format_fast_feedback,
     format_game_feedback,
     format_notice,
-    format_rule_warning,
     format_success,
     format_wordyan_board as _theme_format_wordyan_board,
     format_wordyan_loss,
@@ -380,11 +380,7 @@ async def handle_wordyan_guesses(message: Message, state: FSMContext) -> None:
     if len(text) != session.word_length:
         await safe_reply(
             message,
-            format_rule_warning(
-                "INVALID LENGTH",
-                f"Expected a <code>{session.word_length}L</code> word.",
-                subject=text.upper(),
-            ),
+            format_fast_feedback("❌", text.upper(), f"wrong length (need {session.word_length}L)"),
         )
         return
 
@@ -396,22 +392,14 @@ async def handle_wordyan_guesses(message: Message, state: FSMContext) -> None:
     if status == "ALREADY_GUESSED":
         await safe_reply(
             message,
-            format_rule_warning(
-                "ALREADY TRIED",
-                "You already guessed that word. Try another one.",
-                subject=data["word"],
-            ),
+            format_fast_feedback("⚠️", data["word"], "already guessed"),
         )
         return
 
     if status == "INVALID_WORD":
         await safe_reply(
             message,
-            format_rule_warning(
-                "INVALID GUESS",
-                f"Word is not in the dictionary. Try another <code>{data['len']}L</code> word.",
-                subject=data["word"],
-            ),
+            format_fast_feedback("❌", data["word"], "not in dictionary"),
         )
         return
 

@@ -101,10 +101,19 @@ def get_profile_tabs_kb(target_user_id: int, active_tab: str) -> InlineKeyboardM
     )
 
 
-def get_leaderboard_kb(game: str, current_period: str = "daily", current_len: str = "all") -> InlineKeyboardMarkup:
+def get_leaderboard_kb(
+    game: str,
+    current_period: str = "daily",
+    current_len: str = "all",
+    page: int = 1,
+    total_pages: int = 1,
+) -> InlineKeyboardMarkup:
     """
-    Builds the leaderboard keyboard with top-level game tabs (Wordyan vs Abacus).
-    Wordyan shows period & word-length filters; Abacus shows just the game tabs.
+    Builds compact leaderboard keyboard rows:
+    - [Wordyan ✅] [Abacus]
+    - [Daily] [Weekly] [Monthly] [All-Time] (Wordyan)
+    - [4L] [5L] [6L] [All ✅] (Wordyan)
+    - [◀ Prev] [Page X/Y] [Next ▶] (when total_pages > 1)
     """
     game_row = [
         InlineKeyboardButton(
@@ -118,29 +127,30 @@ def get_leaderboard_kb(game: str, current_period: str = "daily", current_len: st
     ]
 
     if game == "abacus":
-        return InlineKeyboardMarkup(inline_keyboard=[game_row])
+        rows = [game_row]
+        if total_pages > 1:
+            rows.append(build_pagination_row("lb_abacus_page", page, total_pages))
+        return InlineKeyboardMarkup(inline_keyboard=rows)
 
-    row_time_1 = [
+    row_time = [
         InlineKeyboardButton(
-            text="Daily" + (" 🔘" if current_period == "daily" else ""),
+            text="Daily" + (" ✅" if current_period == "daily" else ""),
             callback_data=f"lb_word_{current_len}_daily",
         ),
         InlineKeyboardButton(
-            text="Weekly" + (" 🔘" if current_period == "weekly" else ""),
+            text="Weekly" + (" ✅" if current_period == "weekly" else ""),
             callback_data=f"lb_word_{current_len}_weekly",
         ),
-    ]
-    row_time_2 = [
         InlineKeyboardButton(
-            text="Monthly" + (" 🔘" if current_period == "monthly" else ""),
+            text="Monthly" + (" ✅" if current_period == "monthly" else ""),
             callback_data=f"lb_word_{current_len}_monthly",
         ),
         InlineKeyboardButton(
-            text="Lifetime" + (" 🔘" if current_period == "lifetime" else ""),
+            text="All-Time" + (" ✅" if current_period == "lifetime" else ""),
             callback_data=f"lb_word_{current_len}_lifetime",
         ),
     ]
-    row_modes_1 = [
+    row_modes = [
         InlineKeyboardButton(
             text="4L" + (" ✅" if current_len == "4" else ""),
             callback_data=f"lb_word_4_{current_period}",
@@ -149,8 +159,6 @@ def get_leaderboard_kb(game: str, current_period: str = "daily", current_len: st
             text="5L" + (" ✅" if current_len == "5" else ""),
             callback_data=f"lb_word_5_{current_period}",
         ),
-    ]
-    row_modes_2 = [
         InlineKeyboardButton(
             text="6L" + (" ✅" if current_len == "6" else ""),
             callback_data=f"lb_word_6_{current_period}",
@@ -161,4 +169,7 @@ def get_leaderboard_kb(game: str, current_period: str = "daily", current_len: st
         ),
     ]
 
-    return InlineKeyboardMarkup(inline_keyboard=[game_row, row_time_1, row_time_2, row_modes_1, row_modes_2])
+    rows = [game_row, row_time, row_modes]
+    if total_pages > 1:
+        rows.append(build_pagination_row("lb_word_page", page, total_pages, extra=f"{current_len}_{current_period}"))
+    return InlineKeyboardMarkup(inline_keyboard=rows)
