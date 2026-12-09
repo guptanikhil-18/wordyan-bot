@@ -1176,15 +1176,13 @@ async def handle_chain_word_input(message: Message) -> None:
 async def cmd_chainstats(message: Message) -> None:
     parts = message.text.split(maxsplit=1) if message.text else []
     arg = parts[1].strip() if len(parts) > 1 else None
+    uname: Optional[str] = None
 
     if message.reply_to_message and message.reply_to_message.from_user:
         replied = message.reply_to_message.from_user
         target_id = replied.id
-        display_name = (
-            f"{replied.first_name} (@{replied.username})"
-            if replied.first_name and replied.username
-            else (replied.first_name or f"@{replied.username}" if replied.username else f"User_{target_id}")
-        )
+        uname = replied.username
+        display_name = replied.first_name or (f"@{uname}" if uname else f"User_{target_id}")
     elif arg:
         found = await find_user_by_target(arg)
         if not found:
