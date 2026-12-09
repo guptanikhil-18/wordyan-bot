@@ -30,15 +30,20 @@ from utils.chat_lock import (
     get_chat_start_lock,
 )
 from utils.telegram_helpers import (
+    safe_answer,
     safe_callback_answer,
     safe_edit_text,
     safe_edit_reply_markup,
+    safe_reply,
 )
 from utils.ttl_cache import invalidate_abacus_caches
 from utils.ui_theme import (
     format_abacus_question,
     format_abacus_solo_win,
     format_abacus_timeout,
+    format_error,
+    format_game_feedback,
+    format_notice,
 )
 
 logger = logging.getLogger(__name__)
@@ -202,14 +207,17 @@ async def cmd_game(message: Message, state: FSMContext) -> None:
     if await guard_maintenance(message):
         return
     if message.chat.type == ChatType.PRIVATE:
-        await message.answer("🧮 Abacus <code>/game</code> must be run inside a group!", parse_mode="HTML")
+        await safe_answer(
+            message,
+            format_error("GROUP ONLY", "Abacus <code>/game</code> must be run inside a group!"),
+        )
         return
 
     chat_id = message.chat.id
     async with get_chat_start_lock(chat_id):
         available, active_game = check_chat_game_available(chat_id)
         if not available and active_game:
-            await message.answer(format_chat_busy_message(active_game), parse_mode="HTML")
+            await safe_answer(message, format_chat_busy_message(active_game))
             return
 
         session = abacus_game_manager.get_session(chat_id)
@@ -326,7 +334,10 @@ async def on_open_room_callback(callback: CallbackQuery, state: FSMContext) -> N
 async def cmd_cancel_abacus(message: Message, state: FSMContext) -> None:
     chat_id = message.chat.id
     if not abacus_game_manager.has_active_round(chat_id):
-        await message.answer("No active Abacus Classic game to cancel.")
+        await safe_answer(
+            message,
+            format_notice("NO ACTIVE GAME", "There is no active Abacus Classic game to cancel.", icon="ℹ️"),
+        )
         return
 
     session = abacus_game_manager.sessions.get(chat_id)
@@ -334,7 +345,11 @@ async def cmd_cancel_abacus(message: Message, state: FSMContext) -> None:
         _round_start_times.pop(session.active_round.round_id, None)
     await abacus_game_manager.end_session(chat_id)
     await state.clear()
-    await message.answer("🛑 Abacus game cancelled.", reply_markup=get_abacus_restart_kb())
+    await safe_answer(
+        message,
+        format_game_feedback("🛑", "GAME CANCELLED", "Abacus game cancelled."),
+        reply_markup=get_abacus_restart_kb(),
+    )
 
 
 @abacus_solo_router.message(F.text & ~F.text.startswith("/"), _ActiveSoloRoundFilter())

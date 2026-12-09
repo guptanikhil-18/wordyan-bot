@@ -40,12 +40,20 @@ from utils.chat_lock import (
     get_chat_start_lock,
 )
 from utils.telegram_helpers import (
+    safe_answer,
     safe_callback_answer,
     safe_edit_reply_markup,
     safe_edit_text,
+    safe_reply,
 )
 from utils.ttl_cache import invalidate_wordyan_caches
 from utils.ui_theme import (
+    esc,
+    format_error,
+    format_game_feedback,
+    format_notice,
+    format_rule_warning,
+    format_success,
     format_wordyan_board as _theme_format_wordyan_board,
     format_wordyan_loss,
     format_wordyan_start,
@@ -168,12 +176,12 @@ async def _start_wordyan_message(message: Message, length: int, state: FSMContex
     async with get_chat_start_lock(chat_id):
         available, active_game = check_chat_game_available(chat_id)
         if not available and active_game:
-            await message.reply(format_chat_busy_message(active_game), parse_mode="HTML")
+            await safe_reply(message, format_chat_busy_message(active_game))
             return
 
         _, error = wordyan_engine.start_game(chat_id, user_id, length)
         if error:
-            await message.reply(f"⚠️ {error}")
+            await safe_reply(message, format_notice("HOLD ON", esc(error)))
             return
 
     asyncio.create_task(_prefetch_player_stats(user_id))
@@ -287,12 +295,12 @@ async def on_wordyan_replay(callback: CallbackQuery, state: FSMContext) -> None:
     async with get_chat_start_lock(chat_id):
         available, active_game = check_chat_game_available(chat_id)
         if not available and active_game:
-            await callback.message.answer(format_chat_busy_message(active_game), parse_mode="HTML")
+            await safe_answer(callback.message, format_chat_busy_message(active_game))
             return
 
         _, error = wordyan_engine.start_game(chat_id, user_id, length)
         if error:
-            await callback.message.answer(f"⚠️ {error}")
+            await safe_answer(callback.message, format_notice("HOLD ON", esc(error)))
             return
 
     await safe_edit_reply_markup(callback.message, reply_markup=None)
@@ -338,16 +346,22 @@ async def cmd_cancel_wordyan(message: Message, state: FSMContext) -> None:
 
     if wordyan_engine.cancel_session(chat_id, user_id):
         await state.clear()
-        await message.reply("🛑 Active Wordyan game has been cancelled.")
+        await safe_reply(message, format_game_feedback("🛑", "GAME CANCELLED", "Active Wordyan game has been stopped."))
     elif wordyan_engine.has_active_chat_session(chat_id):
         if await _is_group_or_bot_admin(message, user_id):
             wordyan_engine.cancel_chat_sessions(chat_id)
             await state.clear()
-            await message.reply("🛑 Active Wordyan game has been cancelled.")
+            await safe_reply(message, format_game_feedback("🛑", "GAME CANCELLED", "Active Wordyan game has been stopped."))
         else:
-            await message.reply("⚠️ Only the game starter or a group/bot admin can cancel the active Wordyan game.")
+            await safe_reply(
+                message,
+                format_error("ACCESS DENIED", "Only the game starter or an admin can cancel this game."),
+            )
     else:
-        await message.reply("There is no active Wordyan game in this chat.")
+        await safe_reply(
+            message,
+            format_notice("NO ACTIVE GAME", "There is no active Wordyan game in this chat.", icon="ℹ️"),
+        )
 
 
 @wordyan_router.message(F.text & ~F.text.startswith("/"), _ActiveWordyanGuessFilter())
@@ -364,9 +378,13 @@ async def handle_wordyan_guesses(message: Message, state: FSMContext) -> None:
 
     text = message.text.strip()
     if len(text) != session.word_length:
-        await message.reply(
-            f"<code>{html.escape(text)}</code> is not a valid {session.word_length}-letter word.",
-            parse_mode="HTML",
+        await safe_reply(
+            message,
+            format_rule_warning(
+                "INVALID LENGTH",
+                f"Expected a <code>{session.word_length}L</code> word.",
+                subject=text.upper(),
+            ),
         )
         return
 
@@ -376,16 +394,24 @@ async def handle_wordyan_guesses(message: Message, state: FSMContext) -> None:
         return
 
     if status == "ALREADY_GUESSED":
-        await message.reply(
-            f"⚠️ <code>{html.escape(data['word'])}</code> has already been tried.",
-            parse_mode="HTML",
+        await safe_reply(
+            message,
+            format_rule_warning(
+                "ALREADY TRIED",
+                "You already guessed that word. Try another one.",
+                subject=data["word"],
+            ),
         )
         return
 
     if status == "INVALID_WORD":
-        await message.reply(
-            f"<code>{html.escape(data['word'])}</code> is not a valid {data['len']}-letter word.",
-            parse_mode="HTML",
+        await safe_reply(
+            message,
+            format_rule_warning(
+                "INVALID GUESS",
+                f"Word is not in the dictionary. Try another <code>{data['len']}L</code> word.",
+                subject=data["word"],
+            ),
         )
         return
 

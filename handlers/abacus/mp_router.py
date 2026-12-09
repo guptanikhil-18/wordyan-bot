@@ -39,16 +39,22 @@ from utils.chat_lock import (
     get_chat_start_lock,
 )
 from utils.telegram_helpers import (
+    safe_answer,
     safe_callback_answer,
     safe_edit_text,
     safe_edit_reply_markup,
 )
 from utils.ttl_cache import invalidate_abacus_caches
 from utils.ui_theme import (
+    esc,
     format_br_lobby,
     format_br_podium,
     format_br_round_start,
     format_br_turn,
+    format_error,
+    format_game_feedback,
+    format_notice,
+    format_rule_warning,
 )
 
 logger = logging.getLogger(__name__)
@@ -712,10 +718,13 @@ async def cmd_cancelroom(message: Message) -> None:
     user = message.from_user
     room = abacus_mp_manager.get_room(chat_id)
     if not room:
-        await message.answer("There is no active room in this group.")
+        await safe_answer(message, format_notice("NO ACTIVE ROOM", "There is no active room in this group.", icon="ℹ️"))
         return
     if user.id != room.host_id and not await is_admin_or_owner(user.id):
-        await message.answer("Only the room host or a bot admin can cancel this match.")
+        await safe_answer(
+            message,
+            format_error("ACCESS DENIED", "Only the room host or a bot admin can cancel this match."),
+        )
         return
 
     lobby_msg_id = room.lobby_message_id if not room.is_started else None
@@ -730,7 +739,11 @@ async def cmd_cancelroom(message: Message) -> None:
             )
         except Exception:
             pass
-    await message.answer("🛑 Multiplayer room has been cancelled.", reply_markup=get_mp_restart_kb())
+    await safe_answer(
+        message,
+        format_game_feedback("🛑", "ROOM CANCELLED", "Multiplayer room has been cancelled."),
+        reply_markup=get_mp_restart_kb(),
+    )
 
 
 @abacus_mp_router.message(Command("leaveroom"))
@@ -741,16 +754,22 @@ async def cmd_leaveroom(message: Message) -> None:
     chat_id = message.chat.id
     room = abacus_mp_manager.get_room(chat_id)
     if not room or user.id not in room.players:
-        await message.answer("You are not in any room in this group.")
+        await safe_answer(message, format_notice("NOT IN ROOM", "You are not in any room in this group.", icon="ℹ️"))
         return
 
     if not room.is_started:
         if user.id == room.host_id:
-            await message.answer("The host cannot leave the room. Use <code>/cancelroom</code> to cancel it.", parse_mode="HTML")
+            await safe_answer(
+                message,
+                format_rule_warning("HOST CANNOT LEAVE", "Use <code>/cancelroom</code> to cancel the lobby."),
+            )
             return
         room.remove_player(user.id)
         abacus_mp_manager.user_to_room.pop(user.id, None)
-        await message.answer(f"👋 {html.escape(user.first_name or 'Player')} left the lobby.", parse_mode="HTML")
+        await safe_answer(
+            message,
+            format_game_feedback("👋", "LEFT LOBBY", f"<b>{esc(user.first_name or 'Player')}</b> left the lobby."),
+        )
     else:
         async with room.lock:
             p = room.players[user.id]
@@ -762,4 +781,7 @@ async def cmd_leaveroom(message: Message) -> None:
                 room.current_turn_index += 1
                 asyncio.create_task(run_next_player_turn(chat_id, message.bot))
 
-        await message.answer(f"🛑 {html.escape(user.first_name or 'Player')} surrendered and was eliminated!", parse_mode="HTML")
+        await safe_answer(
+            message,
+            format_game_feedback("🛑", "SURRENDERED", f"<b>{esc(user.first_name or 'Player')}</b> surrendered and was eliminated!"),
+        )

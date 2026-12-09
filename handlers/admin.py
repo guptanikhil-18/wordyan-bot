@@ -30,6 +30,8 @@ from config import ADMIN_IDS, PRIMARY_OWNER_ID
 from game_settings import WORDYAN_VALID_LENGTHS, WORDYAN_MAX_RANK
 from states.game_states import AdminSetStatStates, AdminSetChainStatStates
 from keyboards.admin_kb import (
+    get_admin_panel_kb,
+    get_banlist_kb,
     get_setstats_main_kb,
     get_setstats_single_grid_kb,
     get_setstats_reset_confirm_kb,
@@ -42,8 +44,9 @@ from keyboards.admin_kb import (
     get_setchainstats_prompt_kb,
     get_setchainstats_wizard_step_kb,
 )
-from utils.telegram_helpers import safe_callback_answer, safe_edit_text
+from utils.telegram_helpers import safe_answer, safe_callback_answer, safe_edit_text
 from utils.ttl_cache import invalidate_all_stats_caches
+from utils.ui_theme import format_banlist_card, format_error, format_game_feedback, format_success
 from database.common_repo import (
     is_owner,
     is_admin_or_owner,
@@ -53,6 +56,7 @@ from database.common_repo import (
     get_all_broadcast_chats,
     get_registered_groups,
     get_bot_metrics,
+    get_banned_users,
     find_user_by_target,
     set_user_ban,
     is_user_banned,
@@ -196,21 +200,33 @@ def _get_args(message: Message) -> List[str]:
 async def _require_owner_dm(message: Message) -> bool:
     user = message.from_user
     if not user or not is_owner(user.id):
-        await message.answer("⛔ <b>Access Denied:</b> Only the Bot Owner can use this command.", parse_mode="HTML")
+        await safe_answer(
+            message,
+            format_error("ACCESS DENIED", "Only the Bot Owner can use this command."),
+        )
         return False
     if message.chat.type != ChatType.PRIVATE:
-        await message.answer("⚠️ This command can only be used in <b>Bot DM</b>.", parse_mode="HTML")
+        await safe_answer(
+            message,
+            format_error("ACCESS DENIED", "This command is restricted to bot DM only."),
+        )
         return False
     return True
 
 
-async def _require_admin(message: Message, dm_only: bool = False) -> bool:
+async def _require_admin(message: Message, dm_only: bool = True) -> bool:
     user = message.from_user
     if not user or not await is_admin_or_owner(user.id):
-        await message.answer("⛔ <b>Access Denied:</b> Admin permission required.", parse_mode="HTML")
+        await safe_answer(
+            message,
+            format_error("ACCESS DENIED", "Admin permission required."),
+        )
         return False
     if dm_only and message.chat.type != ChatType.PRIVATE:
-        await message.answer("⚠️ This command can only be used in <b>Bot DM</b>.", parse_mode="HTML")
+        await safe_answer(
+            message,
+            format_error("ACCESS DENIED", "This command is restricted to bot DM only."),
+        )
         return False
     return True
 
@@ -242,29 +258,30 @@ async def _resolve_target(
 # OWNER DM-ONLY COMMANDS
 # ==============================================================================
 
-@admin_router.message(Command("owner"))
+@admin_router.message(Command("owner"), F.chat.type == ChatType.PRIVATE)
 async def cmd_owner(message: Message) -> None:
     if not await _require_owner_dm(message):
         return
 
     text = (
         "👑 <b>WORDYAN OWNER &amp; ADMIN PANEL</b>\n"
-        "━━━━━━━━━━━━━━━━━━━━\n\n"
+        "━━━━━━━━━━━━━━━━\n\n"
         "🔒 <b>Owner Commands (DM Only):</b>\n"
         "• <code>/owner</code> — Open this manual guide\n"
         "• <code>/addadmin &lt;user&gt;</code> — Grant sub-admin privileges\n"
-        "• <code>/removeadmin &lt;user&gt;</code> — Revoke sub-admin privileges\n\n"
+        "• <code>/removeadmin &lt;user&gt;</code> — Revoke sub-admin privileges\n"
+        "• <code>/banlist</code> — View &amp; unban banned users\n\n"
         "🛠️ <b>System Controls (DM Only):</b>\n"
         "• <code>/admins</code> — Wordyan admin directory\n"
         "• <code>/groups</code> — Registered arenas &amp; active matches\n"
         "• <code>/botstats</code> — Combined bot &amp; DB metrics\n"
         "• <code>/maintenance</code> — Toggle maintenance mode\n"
         "• <code>/broadcast</code> — Send text or reply-copy to all saved chats\n\n"
-        "🛡️ <b>Moderation (DM + Group):</b>\n"
+        "🛡️ <b>Moderation (DM Only):</b>\n"
         "• <code>/ban &lt;user&gt;</code> | <code>/unban &lt;user&gt;</code> — Block/unblock across all games\n"
         "• <code>/playerinfo &lt;user&gt;</code> — Wordyan, Abacus &amp; ChainWord dashboard\n"
         "• <code>/activematches</code> | <code>/stopmatch</code>\n\n"
-        "📊 <b>Game-Separated XP &amp; Stats (DM + Group):</b>\n"
+        "📊 <b>Game-Separated XP &amp; Stats (DM Only):</b>\n"
         "• <code>/setwordxp &lt;user&gt; &lt;4l|5l|6l|all&gt; &lt;pts&gt;</code>\n"
         "• <code>/addwordxp &lt;user&gt; &lt;4l|5l|6l|all&gt; &lt;pts&gt;</code>\n"
         "• <code>/setabacusxp &lt;user&gt; &lt;xp&gt;</code> | <code>/addabacusxp &lt;user&gt; &lt;xp&gt;</code>\n"
@@ -272,14 +289,14 @@ async def cmd_owner(message: Message) -> None:
         "• <code>/resetstats &lt;word|4l|5l|6l|abacus|all&gt; &lt;user&gt;</code>\n"
         "• <code>/setstats &lt;user&gt;</code> — Interactive Wordyan &amp; Abacus stats editor\n"
         "• <code>/setchainstats &lt;user&gt;</code> — Interactive ChainWord stats editor\n\n"
-        "🔤 <b>Wordyan &amp; ChainWord Dictionaries (DM + Group):</b>\n"
+        "🔤 <b>Wordyan &amp; ChainWord Dictionaries (DM Only):</b>\n"
         "• <code>/addword &lt;word&gt;</code> | <code>/delword &lt;word&gt;</code>\n"
         "• <code>/addchainword &lt;word&gt;</code> | <code>/delchainword &lt;word&gt;</code>"
     )
-    await message.answer(text, parse_mode="HTML")
+    await safe_answer(message, text, reply_markup=get_admin_panel_kb())
 
 
-@admin_router.message(Command("addadmin"))
+@admin_router.message(Command("addadmin"), F.chat.type == ChatType.PRIVATE)
 async def cmd_addadmin(message: Message) -> None:
     if not await _require_owner_dm(message):
         return
@@ -305,7 +322,7 @@ async def cmd_addadmin(message: Message) -> None:
         await message.answer("⚠️ User is already an admin or could not be added.")
 
 
-@admin_router.message(Command("removeadmin"))
+@admin_router.message(Command("removeadmin"), F.chat.type == ChatType.PRIVATE)
 async def cmd_removeadmin(message: Message) -> None:
     if not await _require_owner_dm(message):
         return
@@ -335,7 +352,7 @@ async def cmd_removeadmin(message: Message) -> None:
 # ADMIN DM-ONLY SYSTEM COMMANDS
 # ==============================================================================
 
-@admin_router.message(Command("admins"))
+@admin_router.message(Command("admins"), F.chat.type == ChatType.PRIVATE)
 async def cmd_admins(message: Message) -> None:
     if not await _require_admin(message, dm_only=True):
         return
@@ -364,7 +381,7 @@ async def cmd_admins(message: Message) -> None:
     await message.answer(text, parse_mode="HTML")
 
 
-@admin_router.message(Command("groups"))
+@admin_router.message(Command("groups"), F.chat.type == ChatType.PRIVATE)
 async def cmd_groups(message: Message) -> None:
     if not await _require_admin(message, dm_only=True):
         return
@@ -429,7 +446,7 @@ async def cmd_groups(message: Message) -> None:
         await message.answer(chunk, parse_mode="HTML")
 
 
-@admin_router.message(Command("botstats"))
+@admin_router.message(Command("botstats"), F.chat.type == ChatType.PRIVATE)
 async def cmd_botstats(message: Message) -> None:
     if not await _require_admin(message, dm_only=True):
         return
@@ -457,7 +474,7 @@ async def cmd_botstats(message: Message) -> None:
     await message.answer(text, parse_mode="HTML")
 
 
-@admin_router.message(Command("maintenance"))
+@admin_router.message(Command("maintenance"), F.chat.type == ChatType.PRIVATE)
 async def cmd_maintenance(message: Message) -> None:
     if not await _require_admin(message, dm_only=True):
         return
@@ -490,7 +507,7 @@ async def cmd_maintenance(message: Message) -> None:
         )
 
 
-@admin_router.message(Command("broadcast"))
+@admin_router.message(Command("broadcast"), F.chat.type == ChatType.PRIVATE)
 async def cmd_broadcast(message: Message) -> None:
     if not await _require_admin(message, dm_only=True):
         return
@@ -540,7 +557,7 @@ async def cmd_broadcast(message: Message) -> None:
 # UNIFIED MODERATION (/ban, /unban, /playerinfo, /activematches, /stopmatch)
 # ==============================================================================
 
-@admin_router.message(Command("ban"))
+@admin_router.message(Command("ban"), F.chat.type == ChatType.PRIVATE)
 async def cmd_ban(message: Message) -> None:
     if not await _require_admin(message):
         return
@@ -566,7 +583,7 @@ async def cmd_ban(message: Message) -> None:
     await message.answer(f"🚫 User <code>{target_id}</code> has been banned across all WORDYAN games.", parse_mode="HTML")
 
 
-@admin_router.message(Command("unban"))
+@admin_router.message(Command("unban"), F.chat.type == ChatType.PRIVATE)
 async def cmd_unban(message: Message) -> None:
     if not await _require_admin(message):
         return
@@ -589,7 +606,7 @@ async def cmd_unban(message: Message) -> None:
     await message.answer(f"✅ User <code>{target_id}</code> has been unbanned.", parse_mode="HTML")
 
 
-@admin_router.message(Command("playerinfo"))
+@admin_router.message(Command("playerinfo"), F.chat.type == ChatType.PRIVATE)
 async def cmd_playerinfo(message: Message) -> None:
     if not await _require_admin(message):
         return
@@ -692,7 +709,7 @@ async def cmd_playerinfo(message: Message) -> None:
     await message.answer("\n".join(lines), parse_mode="HTML")
 
 
-@admin_router.message(Command("activematches"))
+@admin_router.message(Command("activematches"), F.chat.type == ChatType.PRIVATE)
 async def cmd_activematches(message: Message) -> None:
     if not await _require_admin(message):
         return
@@ -720,7 +737,7 @@ async def cmd_activematches(message: Message) -> None:
     await message.answer("\n".join(lines), parse_mode="HTML")
 
 
-@admin_router.message(Command("stopmatch"))
+@admin_router.message(Command("stopmatch"), F.chat.type == ChatType.PRIVATE)
 async def cmd_stopmatch(message: Message) -> None:
     if not await _require_admin(message):
         return
@@ -916,37 +933,37 @@ async def _handle_xp_change(message: Message, game: Optional[str], mode: str) ->
         await message.answer(f"✅ <b>Abacus XP</b> for <code>{target_id}</code> updated by <code>{amount:+}</code>.", parse_mode="HTML")
 
 
-@admin_router.message(Command("setxp"))
+@admin_router.message(Command("setxp"), F.chat.type == ChatType.PRIVATE)
 async def cmd_setxp(message: Message) -> None:
     await _handle_xp_change(message, game=None, mode="set")
 
 
-@admin_router.message(Command("setwordxp"))
+@admin_router.message(Command("setwordxp"), F.chat.type == ChatType.PRIVATE)
 async def cmd_setwordxp(message: Message) -> None:
     await _handle_xp_change(message, game="word", mode="set")
 
 
-@admin_router.message(Command("setabacusxp"))
+@admin_router.message(Command("setabacusxp"), F.chat.type == ChatType.PRIVATE)
 async def cmd_setabacusxp(message: Message) -> None:
     await _handle_xp_change(message, game="abacus", mode="set")
 
 
-@admin_router.message(Command("addxp"))
+@admin_router.message(Command("addxp"), F.chat.type == ChatType.PRIVATE)
 async def cmd_addxp(message: Message) -> None:
     await _handle_xp_change(message, game=None, mode="add")
 
 
-@admin_router.message(Command("addwordxp"))
+@admin_router.message(Command("addwordxp"), F.chat.type == ChatType.PRIVATE)
 async def cmd_addwordxp(message: Message) -> None:
     await _handle_xp_change(message, game="word", mode="add")
 
 
-@admin_router.message(Command("addabacusxp"))
+@admin_router.message(Command("addabacusxp"), F.chat.type == ChatType.PRIVATE)
 async def cmd_addabacusxp(message: Message) -> None:
     await _handle_xp_change(message, game="abacus", mode="add")
 
 
-@admin_router.message(Command("resetstats"))
+@admin_router.message(Command("resetstats"), F.chat.type == ChatType.PRIVATE)
 async def cmd_resetstats(message: Message) -> None:
     if not await _require_admin(message):
         return
@@ -1166,7 +1183,7 @@ async def _commit_wizard(data: dict) -> str:
     return "✅ <b>Abacus stats updated via wizard!</b>"
 
 
-@admin_router.message(Command("setstats"))
+@admin_router.message(Command("setstats"), F.chat.type == ChatType.PRIVATE)
 async def cmd_setstats(message: Message, state: FSMContext) -> None:
     if not await _require_admin(message):
         return
@@ -1189,7 +1206,7 @@ async def cmd_setstats(message: Message, state: FSMContext) -> None:
     )
 
 
-@admin_router.callback_query(F.data.startswith("astat_"))
+@admin_router.callback_query(F.data.startswith("astat_"), F.chat.type == ChatType.PRIVATE)
 async def on_admin_setstats_callback(callback: CallbackQuery, state: FSMContext) -> None:
     asyncio.create_task(safe_callback_answer(callback))
     if not callback.from_user or not await is_admin_or_owner(callback.from_user.id):
@@ -1399,7 +1416,7 @@ async def on_admin_setstats_callback(callback: CallbackQuery, state: FSMContext)
         return
 
 
-@admin_router.message(StateFilter(AdminSetStatStates.waiting_single_value), F.text & ~F.text.startswith("/"))
+@admin_router.message(StateFilter(AdminSetStatStates.waiting_single_value), F.text & ~F.text.startswith("/"), F.chat.type == ChatType.PRIVATE)
 async def on_admin_single_stat_input(message: Message, state: FSMContext) -> None:
     if not await _require_admin(message):
         return
@@ -1465,7 +1482,7 @@ async def on_admin_single_stat_input(message: Message, state: FSMContext) -> Non
     )
 
 
-@admin_router.message(StateFilter(AdminSetStatStates.wizard_step), F.text & ~F.text.startswith("/"))
+@admin_router.message(StateFilter(AdminSetStatStates.wizard_step), F.text & ~F.text.startswith("/"), F.chat.type == ChatType.PRIVATE)
 async def on_admin_wizard_step_input(message: Message, state: FSMContext) -> None:
     if not await _require_admin(message):
         return
@@ -1536,7 +1553,7 @@ async def on_admin_wizard_step_input(message: Message, state: FSMContext) -> Non
 # WORDYAN DICTIONARY MANAGEMENT (/addword, /delword + aliases)
 # ==============================================================================
 
-@admin_router.message(Command("addword", "wordadd"))
+@admin_router.message(Command("addword", "wordadd"), F.chat.type == ChatType.PRIVATE)
 async def cmd_addword(message: Message) -> None:
     if not await _require_admin(message):
         return
@@ -1568,7 +1585,7 @@ async def cmd_addword(message: Message) -> None:
     await message.answer(f"✅ Word <code>{word.upper()}</code> added successfully!", parse_mode="HTML")
 
 
-@admin_router.message(Command("delword", "worddel", "wordremove"))
+@admin_router.message(Command("delword", "worddel", "wordremove"), F.chat.type == ChatType.PRIVATE)
 async def cmd_delword(message: Message) -> None:
     if not await _require_admin(message):
         return
@@ -1600,7 +1617,7 @@ async def cmd_delword(message: Message) -> None:
 # CHAINWORD DICTIONARY MANAGEMENT (/addchainword, /delchainword)
 # ==============================================================================
 
-@admin_router.message(Command("addchainword"))
+@admin_router.message(Command("addchainword"), F.chat.type == ChatType.PRIVATE)
 async def cmd_addchainword(message: Message) -> None:
     if not await _require_admin(message):
         return
@@ -1623,7 +1640,7 @@ async def cmd_addchainword(message: Message) -> None:
     await message.answer(reply_msg, parse_mode="HTML")
 
 
-@admin_router.message(Command("delchainword"))
+@admin_router.message(Command("delchainword"), F.chat.type == ChatType.PRIVATE)
 async def cmd_delchainword(message: Message) -> None:
     if not await _require_admin(message):
         return
@@ -1775,7 +1792,7 @@ def _format_chain_wizard_step_text(data: dict) -> str:
     )
 
 
-@admin_router.message(Command("setchainstats"))
+@admin_router.message(Command("setchainstats"), F.chat.type == ChatType.PRIVATE)
 async def cmd_setchainstats(message: Message, state: FSMContext) -> None:
     if not await _require_admin(message):
         return
@@ -1798,7 +1815,7 @@ async def cmd_setchainstats(message: Message, state: FSMContext) -> None:
     )
 
 
-@admin_router.callback_query(F.data.startswith("acstat_"))
+@admin_router.callback_query(F.data.startswith("acstat_"), F.chat.type == ChatType.PRIVATE)
 async def on_admin_setchainstats_callback(callback: CallbackQuery, state: FSMContext) -> None:
     asyncio.create_task(safe_callback_answer(callback))
     if not callback.from_user or not await is_admin_or_owner(callback.from_user.id):
@@ -1988,7 +2005,7 @@ async def on_admin_setchainstats_callback(callback: CallbackQuery, state: FSMCon
         return
 
 
-@admin_router.message(StateFilter(AdminSetChainStatStates.waiting_single_value), F.text & ~F.text.startswith("/"))
+@admin_router.message(StateFilter(AdminSetChainStatStates.waiting_single_value), F.text & ~F.text.startswith("/"), F.chat.type == ChatType.PRIVATE)
 async def on_admin_chain_single_stat_input(message: Message, state: FSMContext) -> None:
     if not await _require_admin(message):
         return
@@ -2060,7 +2077,7 @@ async def on_admin_chain_single_stat_input(message: Message, state: FSMContext) 
     )
 
 
-@admin_router.message(StateFilter(AdminSetChainStatStates.wizard_step), F.text & ~F.text.startswith("/"))
+@admin_router.message(StateFilter(AdminSetChainStatStates.wizard_step), F.text & ~F.text.startswith("/"), F.chat.type == ChatType.PRIVATE)
 async def on_admin_chain_wizard_step_input(message: Message, state: FSMContext) -> None:
     if not await _require_admin(message):
         return
@@ -2141,3 +2158,126 @@ async def on_admin_chain_wizard_step_input(message: Message, state: FSMContext) 
     wiz_data["panel_chat_id"] = sent.chat.id
     wiz_data["panel_message_id"] = sent.message_id
     await state.set_data(wiz_data)
+
+
+# ==============================================================================
+# /banlist COMMAND & INTERACTIVE PAGINATION / QUICK-UNBAN (DM-ONLY, ADMIN_IDS)
+# ==============================================================================
+
+_BANLIST_PAGE_SIZE: int = 8
+
+
+async def _render_banlist_page(page: int) -> Tuple[str, object]:
+    page = max(1, page)
+    offset = (page - 1) * _BANLIST_PAGE_SIZE
+    rows, total = await get_banned_users(limit=_BANLIST_PAGE_SIZE, offset=offset)
+    total_pages = max(1, (total + _BANLIST_PAGE_SIZE - 1) // _BANLIST_PAGE_SIZE)
+    if page > total_pages:
+        page = total_pages
+        offset = (page - 1) * _BANLIST_PAGE_SIZE
+        rows, total = await get_banned_users(limit=_BANLIST_PAGE_SIZE, offset=offset)
+    text = format_banlist_card(rows, total_banned=total, page=page, total_pages=total_pages)
+    kb = get_banlist_kb(rows, page=page, total_pages=total_pages)
+    return text, kb
+
+
+@admin_router.message(Command("banlist"), F.chat.type == ChatType.PRIVATE)
+async def cmd_banlist(message: Message) -> None:
+    if not await _require_owner_dm(message):
+        return
+    text, kb = await _render_banlist_page(1)
+    await safe_answer(message, text, reply_markup=kb)
+
+
+@admin_router.callback_query(F.data.startswith("banlist_"), F.chat.type == ChatType.PRIVATE)
+async def on_banlist_callback(callback: CallbackQuery) -> None:
+    user = callback.from_user
+    if not user or not is_owner(user.id):
+        await safe_callback_answer(callback, "🚫 Owner permission required.", show_alert=True)
+        return
+
+    data = callback.data or ""
+    if data == "banlist_page_noop":
+        await safe_callback_answer(callback)
+        return
+
+    if data == "banlist_close":
+        await safe_callback_answer(callback)
+        await safe_edit_text(
+            callback.message,
+            format_game_feedback("🛑", "CLOSED", "Banlist closed."),
+            reply_markup=None,
+        )
+        return
+
+    if data == "banlist_open":
+        await safe_callback_answer(callback)
+        text, kb = await _render_banlist_page(1)
+        await safe_edit_text(callback.message, text, reply_markup=kb)
+        return
+
+    if data.startswith("banlist_page_"):
+        raw_page = data.removeprefix("banlist_page_")
+        page = int(raw_page) if raw_page.isdigit() else 1
+        await safe_callback_answer(callback)
+        text, kb = await _render_banlist_page(page)
+        await safe_edit_text(callback.message, text, reply_markup=kb)
+        return
+
+    if data.startswith("banlist_unban_"):
+        parts = data.split("_")
+        # banlist_unban_<uid>_<page>
+        if len(parts) < 4 or not parts[2].isdigit():
+            await safe_callback_answer(callback, "Invalid unban target.", show_alert=True)
+            return
+        target_id = int(parts[2])
+        page = int(parts[3]) if parts[3].isdigit() else 1
+        await set_user_ban(target_id, False)
+        _dispatch_admin_audit(
+            callback.bot,
+            user,
+            "/unban",
+            target=f"<code>{target_id}</code>",
+            details="Quick-unban from /banlist",
+            chat=callback.message.chat if callback.message else None,
+        )
+        await safe_callback_answer(callback, f"✅ Unbanned {target_id}")
+        text, kb = await _render_banlist_page(page)
+        await safe_edit_text(callback.message, text, reply_markup=kb)
+        return
+
+    await safe_callback_answer(callback)
+
+
+# ==============================================================================
+# GROUP FALLBACK FOR ADMIN COMMANDS & CALLBACKS (DM-ONLY ENFORCEMENT)
+# ==============================================================================
+
+_ADMIN_COMMANDS = (
+    "owner", "addadmin", "removeadmin", "admins", "groups", "botstats",
+    "maintenance", "broadcast", "ban", "unban", "banlist", "playerinfo",
+    "activematches", "stopmatch", "setxp", "setwordxp", "setabacusxp",
+    "addxp", "addwordxp", "addabacusxp", "resetstats", "setstats",
+    "setchainstats", "addword", "wordadd", "delword", "worddel",
+    "wordremove", "addchainword", "delchainword",
+)
+
+
+@admin_router.message(Command(*_ADMIN_COMMANDS), F.chat.type != ChatType.PRIVATE)
+async def on_admin_cmd_in_group(message: Message) -> None:
+    await safe_answer(
+        message,
+        format_error("ACCESS DENIED", "This command is restricted to bot DM only."),
+    )
+
+
+@admin_router.callback_query(
+    F.data.startswith(("astat_", "acstat_", "banlist_")),
+    F.chat.type != ChatType.PRIVATE,
+)
+async def on_admin_callback_in_group(callback: CallbackQuery) -> None:
+    await safe_callback_answer(
+        callback,
+        "🚫 Admin controls are restricted to bot DM only.",
+        show_alert=True,
+    )

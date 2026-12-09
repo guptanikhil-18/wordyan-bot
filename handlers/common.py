@@ -58,7 +58,7 @@ from keyboards.common_kb import (
 from keyboards.wordyan_kb import get_wordyan_length_kb
 from keyboards.abacus_kb import get_abacus_mode_kb
 from middlewares.access import guard_maintenance
-from utils.telegram_helpers import safe_callback_answer, safe_edit_text
+from utils.telegram_helpers import safe_answer, safe_callback_answer, safe_edit_text
 from utils.ttl_cache import (
     wordyan_profile_cache,
     abacus_profile_cache,
@@ -68,8 +68,12 @@ from utils.ttl_cache import (
     seen_chat_cache,
 )
 from utils.ui_theme import (
+    esc,
     format_abacus_leaderboard,
     format_abacus_profile,
+    format_error,
+    format_game_feedback,
+    format_notice,
     format_wordyan_leaderboard,
     format_wordyan_profile,
 )
@@ -323,9 +327,10 @@ _CATEGORY_TEXTS = {
         "• <code>/cancel</code> — Cancel any active game in the chat"
     ),
     "admin": (
-        "🛡️ <b>ADMIN CONTROLS</b>\n"
-        "━━━━━━━━━━━━━━━━━━━━\n\n"
+        "🛡️ <b>ADMIN CONTROLS (DM Only)</b>\n"
+        "━━━━━━━━━━━━━━━━\n\n"
         "• <code>/ban &lt;user&gt;</code> | <code>/unban &lt;user&gt;</code> — Block/unblock across all games\n"
+        "• <code>/banlist</code> — View all banned users &amp; quick-unban\n"
         "• <code>/playerinfo &lt;user&gt;</code> — View Wordyan, Abacus &amp; ChainWord stats\n"
         "• <code>/groups</code> — View registered arenas &amp; active matches\n"
         "• <code>/activematches</code> | <code>/stopmatch</code> — View or force-stop active games\n"
@@ -517,7 +522,10 @@ async def cmd_profile(message: Message) -> None:
     elif arg:
         found = await find_user_by_target(arg)
         if not found:
-            await message.answer(f"❌ User <code>{html.escape(arg)}</code> was not found in the database.", parse_mode="HTML")
+            await safe_answer(
+                message,
+                format_error("NOT FOUND", "User was not found in the database.", icon="❌", subject=arg),
+            )
             return
         target_id = found["user_id"]
         target_username = found.get("username")
@@ -640,7 +648,7 @@ async def cmd_cancel(message: Message, state: FSMContext) -> None:
     current_state = await state.get_state()
     if current_state and current_state.startswith(("AdminSetStatStates:", "AdminSetChainStatStates:")):
         await state.clear()
-        await message.answer("🛑 Admin stat editor cancelled.")
+        await safe_answer(message, format_game_feedback("🛑", "CANCELLED", "Admin stat editor cancelled."))
         return
 
     chat_id = message.chat.id
@@ -719,17 +727,26 @@ async def cmd_cancel(message: Message, state: FSMContext) -> None:
 
     if cancelled:
         await state.clear()
-        await message.answer(f"🛑 Cancelled: <b>{' &amp; '.join(cancelled)}</b>.", parse_mode="HTML")
+        await safe_answer(
+            message,
+            format_game_feedback("🛑", "CANCELLED", f"Stopped: <b>{esc(' & '.join(cancelled))}</b>."),
+        )
     elif denied_games:
-        await message.answer(
-            f"⚠️ Only the host/starter or an admin can cancel the active <b>{', '.join(denied_games)}</b> game.",
-            parse_mode="HTML",
+        await safe_answer(
+            message,
+            format_error(
+                "ACCESS DENIED",
+                f"Only the host/starter or an admin can cancel <b>{esc(', '.join(denied_games))}</b>.",
+            ),
         )
     elif current_state:
         await state.clear()
-        await message.answer("🛑 Active prompt cancelled.")
+        await safe_answer(message, format_game_feedback("🛑", "CANCELLED", "Active prompt cancelled."))
     else:
-        await message.answer("There is no active game running in this chat.")
+        await safe_answer(
+            message,
+            format_notice("NO ACTIVE GAME", "There is no active game running in this chat.", icon="ℹ️"),
+        )
 
 
 # ==============================================================================

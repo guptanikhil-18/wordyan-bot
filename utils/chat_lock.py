@@ -55,7 +55,10 @@ def check_chat_game_available(chat_id: int) -> Tuple[bool, Optional[str]]:
 
 
 def format_chat_busy_message(active_game: str) -> str:
-    return (
-        f"⚠️ A <b>{active_game}</b> game is already active in this chat!\n"
-        f"Please finish it or use <code>/cancel</code> before starting a new game."
+    from utils.ui_theme import esc, format_notice
+
+    return format_notice(
+        "HOLD ON",
+        f"A <code>{esc(active_game)}</code> match is already active in this chat. "
+        f"Finish it or use <code>/cancel</code> first.",
     )

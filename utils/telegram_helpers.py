@@ -48,3 +48,36 @@ async def safe_edit_reply_markup(
         await message.edit_reply_markup(reply_markup=reply_markup)
     except TelegramBadRequest:
         pass
+
+
+async def safe_reply(
+    message: Optional[Message],
+    text: str,
+    reply_markup: Optional[InlineKeyboardMarkup] = None,
+    parse_mode: Optional[str] = "HTML",
+) -> Optional[Message]:
+    """Safely replies to a message with HTML parse_mode, falling back to answer if reply target is gone."""
+    if not message:
+        return None
+    try:
+        return await message.reply(text=text, reply_markup=reply_markup, parse_mode=parse_mode)
+    except TelegramBadRequest:
+        try:
+            return await message.answer(text=text, reply_markup=reply_markup, parse_mode=parse_mode)
+        except TelegramBadRequest:
+            return None
+
+
+async def safe_answer(
+    message: Optional[Message],
+    text: str,
+    reply_markup: Optional[InlineKeyboardMarkup] = None,
+    parse_mode: Optional[str] = "HTML",
+) -> Optional[Message]:
+    """Safely sends an answer message with HTML parse_mode."""
+    if not message:
+        return None
+    try:
+        return await message.answer(text=text, reply_markup=reply_markup, parse_mode=parse_mode)
+    except TelegramBadRequest:
+        return None

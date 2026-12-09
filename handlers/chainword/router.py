@@ -41,17 +41,24 @@ from utils.chat_lock import (
     get_chat_start_lock,
 )
 from utils.telegram_helpers import (
+    safe_answer,
     safe_callback_answer,
     safe_edit_reply_markup,
     safe_edit_text,
+    safe_reply,
 )
 from utils.ui_theme import (
+    esc,
     format_chain_lobby,
     format_chain_mode_select,
     format_chain_start,
     format_chain_turn,
     format_chain_victory,
     format_chainstats_card,
+    format_error,
+    format_game_feedback,
+    format_notice,
+    format_success,
 )
 
 logger = logging.getLogger(__name__)
@@ -582,17 +589,16 @@ async def cmd_chain(message: Message) -> None:
     if await guard_maintenance(message):
         return
     if message.chat.type == ChatType.PRIVATE:
-        await message.answer(
-            "🔗 <b>ChainWord</b> is a group multiplayer game!\n"
-            "Add me to a group and run <code>/chain</code> to play.",
-            parse_mode="HTML",
+        await safe_answer(
+            message,
+            format_error("GROUP ONLY", "ChainWord <code>/chain</code> must be played inside a group chat!"),
         )
         return
 
     if not CHAIN_WORDS:
-        await message.answer(
-            "⚠️ ChainWord dictionary is not loaded yet. Please try again shortly.",
-            parse_mode="HTML",
+        await safe_answer(
+            message,
+            format_notice("LOADING", "ChainWord dictionary is not loaded yet. Please try again shortly."),
         )
         return
 
@@ -600,7 +606,7 @@ async def cmd_chain(message: Message) -> None:
     async with get_chat_start_lock(chat_id):
         available, active_game = check_chat_game_available(chat_id)
         if not available and active_game:
-            await message.answer(format_chat_busy_message(active_game), parse_mode="HTML")
+            await safe_answer(message, format_chat_busy_message(active_game))
             return
 
     await message.answer(
@@ -696,10 +702,10 @@ async def on_chain_replay(callback: CallbackQuery) -> None:
     if mode not in CHAIN_MODES:
         return
     if callback.message.chat.type == ChatType.PRIVATE:
-        await callback.message.answer("🔗 ChainWord must be played inside a group chat!", parse_mode="HTML")
+        await safe_answer(callback.message, format_error("GROUP ONLY", "ChainWord must be played inside a group chat!"))
         return
     if not CHAIN_WORDS:
-        await callback.message.answer("⚠️ ChainWord dictionary is not loaded yet.", parse_mode="HTML")
+        await safe_answer(callback.message, format_notice("LOADING", "ChainWord dictionary is not loaded yet."))
         return
 
     chat_id = callback.message.chat.id
@@ -708,7 +714,7 @@ async def on_chain_replay(callback: CallbackQuery) -> None:
     async with get_chat_start_lock(chat_id):
         available, active_game = check_chat_game_available(chat_id)
         if not available and active_game:
-            await callback.message.answer(format_chat_busy_message(active_game), parse_mode="HTML")
+            await safe_answer(callback.message, format_chat_busy_message(active_game))
             return
 
         match = chain_engine.create_lobby(
@@ -744,17 +750,17 @@ async def on_chain_all_modes(callback: CallbackQuery) -> None:
     asyncio.create_task(safe_callback_answer(callback))
 
     if callback.message.chat.type == ChatType.PRIVATE:
-        await callback.message.answer("🔗 ChainWord must be played inside a group chat!", parse_mode="HTML")
+        await safe_answer(callback.message, format_error("GROUP ONLY", "ChainWord must be played inside a group chat!"))
         return
     if not CHAIN_WORDS:
-        await callback.message.answer("⚠️ ChainWord dictionary is not loaded yet.", parse_mode="HTML")
+        await safe_answer(callback.message, format_notice("LOADING", "ChainWord dictionary is not loaded yet."))
         return
 
     chat_id = callback.message.chat.id
     async with get_chat_start_lock(chat_id):
         available, active_game = check_chat_game_available(chat_id)
         if not available and active_game:
-            await callback.message.answer(format_chat_busy_message(active_game), parse_mode="HTML")
+            await safe_answer(callback.message, format_chat_busy_message(active_game))
             return
 
     await safe_edit_reply_markup(callback.message, reply_markup=None)
@@ -848,11 +854,14 @@ async def on_chain_lobby_action(callback: CallbackQuery) -> None:
                 chain_engine.cleanup_match(chat_id)
 
         if unauthorized:
-            await callback.message.answer("⚠️ Only the host or an admin can cancel this lobby.")
+            await safe_answer(
+                callback.message,
+                format_error("ACCESS DENIED", "Only the host or an admin can cancel this lobby."),
+            )
             return
         await safe_edit_text(
             callback.message,
-            "🛑 <b>ChainWord lobby cancelled.</b>",
+            format_game_feedback("🛑", "LOBBY CANCELLED", "ChainWord lobby has been cancelled."),
             reply_markup=None,
             parse_mode="HTML",
         )
@@ -869,7 +878,10 @@ async def cmd_join(message: Message) -> None:
     user = message.from_user
     match = chain_engine.get_match(chat_id)
     if not match or not match.is_active:
-        await message.answer("⚠️ No active ChainWord lobby in this group. Start one with <code>/chain</code>!", parse_mode="HTML")
+        await safe_answer(
+            message,
+            format_notice("NO ACTIVE LOBBY", "Start one with <code>/chain</code>!", icon="ℹ️"),
+        )
         return
 
     async with match.lock:
@@ -877,7 +889,7 @@ async def cmd_join(message: Message) -> None:
             chat_id, user.id, user.username, user.first_name or "Player"
         )
         if not ok:
-            await message.reply(f"⚠️ {html.escape(err)}")
+            await safe_reply(message, format_notice("HOLD ON", esc(err)))
             return
         lobby_text = _format_lobby_text(match)
         lobby_msg_id = match.lobby_message_id
@@ -886,7 +898,10 @@ async def cmd_join(message: Message) -> None:
     await _edit_lobby_message_ordered(
         message.bot, match, chat_id, lobby_msg_id, lobby_text, seq
     )
-    await message.reply(f"✅ <b>{html.escape(user.first_name or 'Player')}</b> joined the ChainWord lobby!", parse_mode="HTML")
+    await safe_reply(
+        message,
+        format_success("JOINED", f"<b>{esc(user.first_name or 'Player')}</b> joined the ChainWord lobby!"),
+    )
 
 
 async def _remove_or_forfeit_player(
@@ -996,12 +1011,15 @@ async def _remove_or_forfeit_player(
 
     if already_eliminated:
         if reply_target:
-            await reply_target.reply("⚠️ You are already eliminated from this match.")
+            await safe_reply(
+                reply_target,
+                format_notice("ELIMINATED", "You are already eliminated from this match.", icon="💀"),
+            )
         return True
 
-    notice = f"🏳️ <b>{safe_name}</b> {reason_verb} and was eliminated!"
+    notice = format_game_feedback("🏳️", "PLAYER ELIMINATED", f"<b>{safe_name}</b> {reason_verb} and was eliminated!")
     if reply_target:
-        await reply_target.reply(notice, parse_mode="HTML")
+        await safe_reply(reply_target, notice)
     else:
         await bot.send_message(chat_id=chat_id, text=notice, parse_mode="HTML")
 
@@ -1023,7 +1041,10 @@ async def cmd_flee(message: Message) -> None:
         reply_target=message,
     )
     if not handled:
-        await message.reply("⚠️ You are not in an active ChainWord lobby or match.")
+        await safe_reply(
+            message,
+            format_notice("NOT IN MATCH", "You are not in an active ChainWord lobby or match.", icon="ℹ️"),
+        )
 
 
 @chainword_router.chat_member(ChatMemberUpdatedFilter(IS_MEMBER >> IS_NOT_MEMBER))
@@ -1050,7 +1071,10 @@ async def cmd_cancelchain(message: Message) -> None:
     user = message.from_user
     match = chain_engine.get_match(chat_id)
     if not match or not match.is_active:
-        await message.answer("⚠️ No active ChainWord lobby or match in this chat.")
+        await safe_answer(
+            message,
+            format_notice("NO ACTIVE MATCH", "There is no active ChainWord lobby or match in this chat.", icon="ℹ️"),
+        )
         return
 
     is_admin = await is_admin_or_owner(user.id)
@@ -1067,7 +1091,10 @@ async def cmd_cancelchain(message: Message) -> None:
             chain_engine.cleanup_match(chat_id)
 
     if unauthorized:
-        await message.answer("⚠️ Only the host or a bot admin can cancel the ChainWord match.")
+        await safe_answer(
+            message,
+            format_error("ACCESS DENIED", "Only the host or a bot admin can cancel the ChainWord match."),
+        )
         return
 
     if lobby_msg_id:
@@ -1080,7 +1107,10 @@ async def cmd_cancelchain(message: Message) -> None:
         except Exception:
             pass
 
-    await message.answer("🛑 <b>ChainWord match cancelled.</b>", parse_mode="HTML")
+    await safe_answer(
+        message,
+        format_game_feedback("🛑", "MATCH CANCELLED", "ChainWord match has been stopped."),
+    )
 
 
 # ==============================================================================
@@ -1124,13 +1154,16 @@ async def handle_chain_word_input(message: Message) -> None:
             )
 
     if not ok:
-        await message.reply(err_msg, parse_mode="HTML")
+        await safe_reply(message, err_msg)
         return
 
-    extra = f" • Total: <code>{cum_len}</code>" if is_elim else ""
-    await message.reply(
-        f"✅ {player_name} played <code>{accepted_word}</code> (<code>{len(accepted_word)}</code> letters{extra})!",
-        parse_mode="HTML",
+    extra = f" · Total: <code>{cum_len}</code>" if is_elim else ""
+    await safe_reply(
+        message,
+        format_success(
+            "ACCEPTED",
+            f"{player_name} played <code>{accepted_word}</code> (<code>{len(accepted_word)}</code> letters{extra}).",
+        ),
     )
     await _deliver_transition_messages(chat_id, message.bot, round_banner, turn_prompt, finalize_payload)
 

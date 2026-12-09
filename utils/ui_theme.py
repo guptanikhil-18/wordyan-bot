@@ -14,8 +14,8 @@ from aiogram.types import InlineKeyboardButton
 # VISUAL DIRECTION & ACCENT TOKENS
 # ==============================================================================
 
-DIVIDER: str = "━━━━━━━━━━━━━━━━━━━━"
-SUB_DIVIDER: str = "┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈"
+DIVIDER: str = "━━━━━━━━━━━━━━━━"
+SUB_DIVIDER: str = "┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈"
 
 ACCENT_PURPLE: str = "🟣"
 ACCENT_BLUE: str = "🔷"
@@ -67,6 +67,72 @@ def build_pagination_row(
         InlineKeyboardButton(text=f"Page {page}/{total_pages}", callback_data=f"{prefix}_noop{suffix}"),
         InlineKeyboardButton(text="Next ▶", callback_data=f"{prefix}_{next_page}{suffix}"),
     ]
+
+
+# ==============================================================================
+# UNIFIED REPLY, ALERT & FEEDBACK CARDS
+# ==============================================================================
+
+def format_game_feedback(
+    icon: str,
+    title: str,
+    detail: str,
+    subject: Optional[str] = None,
+    multiline: bool = False,
+) -> str:
+    """
+    Centralized 1-3 line HTML reply card.
+    `title` and `subject` are escaped via esc(); `detail` may contain safe inline
+    HTML such as <code>...</code> (any user-supplied values inside `detail`
+    must be escaped by the caller via esc()).
+    """
+    head = f"{icon} <b>{esc(title)}</b>"
+    if subject is not None and str(subject).strip():
+        head = f"{head} · <code>{esc(subject)}</code>"
+        return f"{head}\n<i>{detail}</i>"
+    sep = "\n" if multiline else " · "
+    return f"{head}{sep}<i>{detail}</i>"
+
+
+def format_rule_warning(
+    title: str,
+    detail: str,
+    subject: Optional[str] = None,
+) -> str:
+    """Validation / rule rejection card (invalid word, banned letter, wrong length)."""
+    return format_game_feedback("⚠️", title, detail, subject=subject)
+
+
+def format_notice(
+    title: str,
+    detail: str,
+    icon: str = "⏳",
+    subject: Optional[str] = None,
+    multiline: bool = False,
+) -> str:
+    """Cooldown / rate-limit / turn-lock / informational notice card."""
+    return format_game_feedback(icon, title, detail, subject=subject, multiline=multiline)
+
+
+def format_success(
+    title: str,
+    detail: str,
+    subject: Optional[str] = None,
+    multiline: bool = False,
+) -> str:
+    """Success / action confirmation card."""
+    return format_game_feedback("✅", title, detail, subject=subject, multiline=multiline)
+
+
+def format_error(
+    title: str,
+    detail: str,
+    icon: str = "🚫",
+    subject: Optional[str] = None,
+    multiline: bool = False,
+) -> str:
+    """Permission / restriction / error card."""
+    return format_game_feedback(icon, title, detail, subject=subject, multiline=multiline)
 
 
 # ==============================================================================
@@ -335,13 +401,14 @@ def format_chainstats_card(
     mode_rows: Sequence[Tuple[str, int, int]],
 ) -> str:
     """
-    Renders /chainstats with clean monospace alignment.
+    Renders /chainstats with line-by-line inline <code> alignment (no <pre>).
     mode_rows: list of (label, played, wins).
     """
-    table_lines = ["Mode        Played  Wins", "------------------------"]
-    for label, played, wins in mode_rows:
-        table_lines.append(f"{label:<11} {played:>6}  {wins:>4}")
-    table_block = "\n".join(table_lines)
+    row_lines = [
+        f"{ACCENT_DIAMOND} <code>{esc(f'{label:<11} {played:>4}P · {wins:>3}W')}</code>"
+        for label, played, wins in mode_rows
+    ]
+    rows_block = "\n".join(row_lines)
 
     return (
         f"{ACCENT_PURPLE} <b>CHAINWORD STATS</b>\n"
@@ -350,7 +417,7 @@ def format_chainstats_card(
         f"🎮 <b>Matches:</b> <code>{total_played:,}</code>  |  🏆 <b>Wins:</b> <code>{total_wins:,}</code> (<b>{win_rate}</b>)\n"
         f"🔤 <b>Words:</b> <code>{words_played:,}</code>  |  📏 <b>Best:</b> <code>{esc(longest_word)}</code>\n"
         f"{SUB_DIVIDER}\n"
-        f"<pre>{esc(table_block)}</pre>"
+        f"{rows_block}"
     )
 
 
@@ -366,10 +433,10 @@ def format_abacus_question(
     xp_reward: int,
 ) -> str:
     return (
-        f"{ACCENT_BLUE} <b>ABACUS</b> · <code>Q{level}</code> ({esc(difficulty_name)})\n"
+        f"{ACCENT_BLUE} <b>ABACUS</b> · <code>Q{level} · {esc(difficulty_name.upper())}</code>\n"
         f"{DIVIDER}\n"
-        f"<blockquote><b>{esc(question_text)}</b></blockquote>\n"
-        f"⏱️ <code>{time_limit}s</code>  |  {ACCENT_BOLT} <b>+{xp_reward:,} XP</b>"
+        f"<blockquote>🧮  <b><code>{esc(question_text)}</code></b></blockquote>\n"
+        f"⏱ <b>{time_limit}s</b>  |  {ACCENT_BOLT} <b>+{xp_reward:,} XP</b>"
     )
 
 
@@ -413,12 +480,13 @@ def format_abacus_solo_win(
 
     extra = f"\n{correct_line}" if correct_line else ""
     return (
-        f"{ACCENT_BOLT} <b>CORRECT · Q{q_level}</b>\n"
+        f"{ACCENT_BOLT} <b>CORRECT</b> · <code>Q{q_level}</code>\n"
         f"{DIVIDER}\n"
         f"{ACCENT_CROWN} <b>Solver:</b> {solver_display}\n"
         f"{ACCENT_BLUE} <b>Solved:</b> <code>{esc(solved_eq)}</code>\n"
-        f"⏱️ <code>{speed_str}</code>  |  {ACCENT_BOLT} <b>+{xp_gain:,} XP</b>{extra}\n"
-        f"➡️ <i>Next round incoming…</i>"
+        f"⏱ <b>Time:</b> <code>{speed_str}</code>  |  {ACCENT_BOLT} <b>+{xp_gain:,} XP</b>{extra}\n"
+        f"{SUB_DIVIDER}\n"
+        f"➡️ <i>Next round incoming...</i>"
     )
 
 
@@ -462,11 +530,11 @@ def format_br_turn(
     xp_reward: int,
 ) -> str:
     return (
-        f"{ACCENT_BLUE} <b>BATTLE ROYALE</b> · <code>Q{current_level}</code> ({esc(difficulty_name)})\n"
+        f"{ACCENT_BLUE} <b>BATTLE ROYALE</b> · <code>Q{current_level} · {esc(difficulty_name.upper())}</code>\n"
         f"{DIVIDER}\n"
         f"👤 <b>Turn:</b> {player_tag}\n"
-        f"<blockquote><b>{esc(question_text)}</b></blockquote>\n"
-        f"⏱️ <code>{time_limit}s</code>  |  {ACCENT_BOLT} <b>+{xp_reward:,} XP</b>"
+        f"<blockquote>🧮  <b><code>{esc(question_text)}</code></b></blockquote>\n"
+        f"⏱ <b>{time_limit}s</b>  |  {ACCENT_BOLT} <b>+{xp_reward:,} XP</b>"
     )
 
 
@@ -521,7 +589,7 @@ def format_wordyan_profile(
     w6: int,
 ) -> str:
     if prog["is_max"]:
-        next_block = f"{ACCENT_CROWN} <b>Max Rank Reached!</b>\n<code>{progress_bar(1, 1)}</code> <code>100%</code>"
+        next_block = f"{ACCENT_CROWN} <b>Max Rank Reached!</b>\n<code>{progress_bar(1, 1)}</code> <b>100%</b>"
     else:
         t_req = prog["next_total_req"]
         m_req = prog["next_mode_req"]
@@ -535,17 +603,16 @@ def format_wordyan_profile(
             f"🎯 <b>Next: {esc(prog['next_title'])}</b>\n"
             f"<code>{bar}</code> <b>{pct}%</b>\n"
             f"• Total: <b>{total_points:,}/{t_req:,}</b> ({t_status})\n"
-            f"• 4L: <code>{p4:,}/{m_req:,}</code> ({s4})  |  5L: <code>{p5:,}/{m_req:,}</code> ({s5})\n"
+            f"• 4L: <code>{p4:,}/{m_req:,}</code> ({s4})\n"
+            f"• 5L: <code>{p5:,}/{m_req:,}</code> ({s5})\n"
             f"• 6L: <code>{p6:,}/{m_req:,}</code> ({s6})"
         )
 
-    mode_table = (
-        "Mode   Points      Wins\n"
-        "-----------------------\n"
-        f"4L     {p4:>7,}  {w4:>7,}\n"
-        f"5L     {p5:>7,}  {w5:>7,}\n"
-        f"6L     {p6:>7,}  {w6:>7,}"
-    )
+    mode_rows = "\n".join([
+        f"{ACCENT_DIAMOND} <code>{f'4L   {p4:>7,} XP · {w4:>4,}W'}</code>",
+        f"{ACCENT_DIAMOND} <code>{f'5L   {p5:>7,} XP · {w5:>4,}W'}</code>",
+        f"{ACCENT_DIAMOND} <code>{f'6L   {p6:>7,} XP · {w6:>4,}W'}</code>",
+    ])
 
     return (
         f"{ACCENT_PURPLE} <b>WORDYAN PROFILE</b>\n"
@@ -556,7 +623,7 @@ def format_wordyan_profile(
         f"{SUB_DIVIDER}\n"
         f"{next_block}\n"
         f"{SUB_DIVIDER}\n"
-        f"<pre>{mode_table}</pre>"
+        f"{mode_rows}"
     )
 
 
@@ -575,13 +642,11 @@ def format_abacus_profile(
 ) -> str:
     bar = progress_bar(total_xp, next_xp) if next_xp > 0 else progress_bar(1, 1)
     pct = min(100, int((total_xp / next_xp) * 100)) if next_xp > 0 else 100
-    stats_table = (
-        "Mode           Stat\n"
-        "---------------------------\n"
-        f"Solo Solved    {correct_answers:>12,}\n"
-        f"BR Matches     {mp_played:>12,}\n"
-        f"BR Wins        {mp_wins:>7,} ({win_rate})"
-    )
+    stats_rows = "\n".join([
+        f"{ACCENT_DIAMOND} <code>{f'Solo Solved {correct_answers:>10,}'}</code>",
+        f"{ACCENT_DIAMOND} <code>{f'BR Matches  {mp_played:>10,}'}</code>",
+        f"{ACCENT_DIAMOND} <code>{f'BR Wins     {mp_wins:>5,} ({win_rate})'}</code>",
+    ])
     return (
         f"{ACCENT_BLUE} <b>ABACUS PROFILE</b>\n"
         f"{DIVIDER}\n"
@@ -592,7 +657,7 @@ def format_abacus_profile(
         f"📈 <b>Next Level:</b> <code>{next_xp:,} XP</code> (<code>{xp_needed:,}</code> left)\n"
         f"<code>{bar}</code> <b>{pct}%</b>\n"
         f"{SUB_DIVIDER}\n"
-        f"<pre>{stats_table}</pre>"
+        f"{stats_rows}"
     )
 
 
@@ -610,7 +675,7 @@ def format_wordyan_leaderboard(
         lines.append("<i>No scores recorded in this category yet.</i>")
     else:
         medals = ["🥇", "🥈", "🥉"]
-        pre_rows: List[str] = []
+        row_lines: List[str] = []
         for idx, r in enumerate(rows, start=1):
             raw_name = r["first_name"] or (f"@{r['username']}" if r["username"] else "Player")
             if idx <= 3:
@@ -618,11 +683,12 @@ def format_wordyan_leaderboard(
                     f"{medals[idx - 1]} <b>{esc(raw_name)}</b> — <code>{r['score']:,} pts</code> <i>({r['wins']}w)</i>"
                 )
             else:
-                short_name = _truncate_name(raw_name, 13)
-                pre_rows.append(f"#{idx:<2} {short_name:<13} {r['score']:>7,} {r['wins']:>3}w")
-        if pre_rows:
+                short_name = _truncate_name(raw_name, 12)
+                row_str = f"#{idx:<2} {short_name:<12} {r['score']:>6,} · {r['wins']:>2}w"
+                row_lines.append(f"{ACCENT_DIAMOND} <code>{esc(row_str)}</code>")
+        if row_lines:
             lines.append(SUB_DIVIDER)
-            lines.append(f"<pre>{esc(chr(10).join(pre_rows))}</pre>")
+            lines.extend(row_lines)
 
     lines.append(DIVIDER)
     if viewer_rank and viewer_rank > 0:
@@ -646,7 +712,7 @@ def format_abacus_leaderboard(
         lines.append("<i>No players on the leaderboard yet!</i>")
     else:
         medals = ["🥇", "🥈", "🥉"]
-        pre_rows: List[str] = []
+        row_lines: List[str] = []
         for idx, row in enumerate(rows, start=1):
             lvl = calc_level_fn(row["total_xp"])
             badge = get_badge_fn(lvl)
@@ -656,15 +722,52 @@ def format_abacus_leaderboard(
                     f"{medals[idx - 1]} <b>{esc(display_name)}</b> · {esc(badge)} <code>Lv.{lvl}</code> · <code>{row['total_xp']:,} XP</code>"
                 )
             else:
-                short_name = _truncate_name(display_name, 13)
-                pre_rows.append(f"#{idx:<2} {short_name:<13} Lv.{lvl:<3} {row['total_xp']:>8,}")
-        if pre_rows:
+                short_name = _truncate_name(display_name, 12)
+                row_str = f"#{idx:<2} {short_name:<12} Lv.{lvl:<2} · {row['total_xp']:>6,}"
+                row_lines.append(f"{ACCENT_DIAMOND} <code>{esc(row_str)}</code>")
+        if row_lines:
             lines.append(SUB_DIVIDER)
-            lines.append(f"<pre>{esc(chr(10).join(pre_rows))}</pre>")
+            lines.extend(row_lines)
 
     lines.append(DIVIDER)
     if viewer_rank and viewer_rank > 0:
         lines.append(f"📍 <b>YOUR POSITION:</b> <code>#{viewer_rank}</code>")
     else:
         lines.append("📍 <b>YOUR POSITION:</b> <i>Unranked</i>")
+    return "\n".join(lines)
+
+
+def format_banlist_card(
+    rows: Sequence[Dict[str, Any]],
+    total_banned: int,
+    page: int,
+    total_pages: int,
+) -> str:
+    """Renders the DM-only /banlist card with escaped identities and no <pre>."""
+    lines = [
+        f"🚫 <b>BANNED USERS</b> · <code>{total_banned}</code>",
+        DIVIDER,
+    ]
+    if not rows:
+        lines.append("✅ <i>No users are currently banned.</i>")
+    else:
+        for idx, r in enumerate(rows, start=1):
+            uid = r["user_id"]
+            uname = r.get("username")
+            fname = r.get("first_name")
+            name_str = f"@{uname}" if uname else (fname or f"User {uid}")
+            created_at = r.get("created_at")
+            date_str = ""
+            if created_at:
+                try:
+                    date_str = f" · <code>{created_at.strftime('%Y-%m-%d')}</code>"
+                except Exception:
+                    pass
+            reason = r.get("ban_reason") or r.get("reason")
+            reason_str = f"\n   <i>Reason: {esc(reason)}</i>" if reason else ""
+            lines.append(
+                f"{ACCENT_DIAMOND} <b>{esc(name_str)}</b> · <code>{uid}</code>{date_str}{reason_str}"
+            )
+    lines.append(DIVIDER)
+    lines.append(f"📄 <b>Page:</b> <code>{page}/{total_pages}</code>  |  <i>Tap below to unban</i>")
     return "\n".join(lines)

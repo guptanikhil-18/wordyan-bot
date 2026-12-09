@@ -17,10 +17,10 @@ BOT_NAME: str = "WORDYAN"
 
 START_HUB_TEXT: str = (
     "🟣 <b>WORDYAN PLAY</b> ⚡\n"
-    "━━━━━━━━━━━━━━━━━━━━\n"
+    "━━━━━━━━━━━━━━━━\n"
     "Three competitive brain games in one bot — with <b>separate</b> levels, "
     "XP, profiles, and leaderboards.\n"
-    "┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈\n"
+    "┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈\n"
     "🟣 <b>WORDYAN</b> · <i>Word Guess</i>\n"
     "• <code>/st</code> · <code>/new4</code> · <code>/new5</code> · <code>/new6</code>\n"
     "• 🟢 Exact  🟡 Misplaced  ⚫ Absent\n\n"
@@ -30,14 +30,14 @@ START_HUB_TEXT: str = (
     "⚡ <b>CHAINWORD</b> · <i>Word Chain (Groups)</i>\n"
     "• <code>/chain</code> — Classic, Elim, Banned, Required &amp; Chaos\n"
     "• <code>/join</code> · <code>/flee</code> · <code>/chainstats</code>\n"
-    "┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈\n"
+    "┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈\n"
     "📊 <code>/profile</code> · <code>/leaderboard</code> · <code>/help</code>\n"
-    "━━━━━━━━━━━━━━━━━━━━"
+    "━━━━━━━━━━━━━━━━"
 )
 
 HELP_TEXT: str = (
     "📖 <b>WORDYAN GUIDE &amp; RULES</b>\n"
-    "━━━━━━━━━━━━━━━━━━━━\n\n"
+    "━━━━━━━━━━━━━━━━\n\n"
     "🔤 <b>1. WORDYAN (Word Guess)</b>\n"
     "• Start in DM or Group: <code>/new4</code>, <code>/new5</code>, <code>/new6</code>, or <code>/st</code>\n"
     "• Guess the secret word within <b>30 chances</b>.\n"
@@ -60,12 +60,12 @@ HELP_TEXT: str = (
 )
 
 MAINTENANCE_MESSAGE: str = (
-    "🚧 <b>WORDYAN is currently under maintenance.</b>\n"
-    "Please try again in a little while!"
+    "🚧 <b>MAINTENANCE</b> · <i>WORDYAN is currently under maintenance. "
+    "Please try again in a little while!</i>"
 )
 
 BANNED_MESSAGE: str = (
-    "⛔ <b>Access Denied:</b> You are banned from using WORDYAN."
+    "🚫 <b>ACCESS DENIED</b> · <i>You are banned from using WORDYAN.</i>"
 )
 
 

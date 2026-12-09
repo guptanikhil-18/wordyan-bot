@@ -277,37 +277,58 @@ class ChainWordEngine:
     def validate_and_apply_word(
         match: ChainMatch, user_id: int, raw_text: str
     ) -> Tuple[bool, str]:
+        from utils.ui_theme import format_rule_warning
+
         word = raw_text.strip().upper()
         if not word.isascii() or not word.isalpha():
-            return False, "❌ Word must contain only English A-Z letters."
+            return False, format_rule_warning(
+                "INVALID WORD",
+                "Word must contain only English A–Z letters.",
+                subject=word,
+            )
 
         needed_start = match.current_word[-1]
         if word[0] != needed_start:
-            return False, f"❌ Word must start with <b>{needed_start}</b>!"
+            return False, format_rule_warning(
+                "WRONG START LETTER",
+                f"Word must start with <code>{needed_start}</code>.",
+                subject=word,
+            )
 
         if len(word) < match.min_length:
-            return (
-                False,
-                f"❌ Word too short! Minimum length is <b>{match.min_length}</b> letters.",
+            return False, format_rule_warning(
+                "TOO SHORT",
+                f"Minimum length is <code>{match.min_length}</code> letters.",
+                subject=word,
             )
 
         if match.banned_letter and match.banned_letter in word:
-            return (
-                False,
-                f"❌ Word cannot contain banned letter <b>{match.banned_letter}</b>!",
+            return False, format_rule_warning(
+                "BANNED LETTER",
+                f"Word cannot contain banned letter <code>{match.banned_letter}</code>.",
+                subject=word,
             )
 
         if match.required_letter and match.required_letter not in word:
-            return (
-                False,
-                f"❌ Word must include required letter <b>{match.required_letter}</b>!",
+            return False, format_rule_warning(
+                "MISSING LETTER",
+                f"Word must include required letter <code>{match.required_letter}</code>.",
+                subject=word,
             )
 
         if word in match.used_words:
-            return False, f"❌ <code>{word}</code> has already been used!"
+            return False, format_rule_warning(
+                "ALREADY USED",
+                "This word has already been played in this match.",
+                subject=word,
+            )
 
         if word not in CHAIN_WORDS:
-            return False, f"❌ <code>{word}</code> is not in the ChainWord dictionary."
+            return False, format_rule_warning(
+                "NOT IN DICTIONARY",
+                "Word is not in the ChainWord dictionary.",
+                subject=word,
+            )
 
         # Valid word: cancel active timer & update state
         current_task = _current_task_or_none()

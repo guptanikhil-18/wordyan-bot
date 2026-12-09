@@ -4,7 +4,50 @@ keyboards/admin_kb.py
 Inline keyboards for the admin interactive /setstats and /setchainstats dashboards.
 """
 
+from typing import Any, Dict, List, Sequence
 from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
+from utils.ui_theme import build_pagination_row
+
+
+def get_admin_panel_kb() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text="🚫 Banlist", callback_data="banlist_open")],
+        ]
+    )
+
+
+def get_banlist_kb(
+    rows: Sequence[Dict[str, Any]],
+    page: int,
+    total_pages: int,
+) -> InlineKeyboardMarkup:
+    keyboard: List[List[InlineKeyboardButton]] = []
+    pair: List[InlineKeyboardButton] = []
+    for r in rows:
+        uid = r["user_id"]
+        label = f"@{r['username']}" if r.get("username") else (r.get("first_name") or str(uid))
+        short_label = (label[:12] + "…") if len(label) > 13 else label
+        pair.append(
+            InlineKeyboardButton(
+                text=f"✅ Unban {short_label}",
+                callback_data=f"banlist_unban_{uid}_{page}",
+            )
+        )
+        if len(pair) == 2:
+            keyboard.append(pair)
+            pair = []
+    if pair:
+        keyboard.append(pair)
+
+    if total_pages > 1:
+        keyboard.append(build_pagination_row("banlist_page", page, total_pages))
+
+    keyboard.append([
+        InlineKeyboardButton(text="🔄 Refresh", callback_data=f"banlist_page_{page}"),
+        InlineKeyboardButton(text="❌ Close", callback_data="banlist_close"),
+    ])
+    return InlineKeyboardMarkup(inline_keyboard=keyboard)
 
 
 def get_setstats_main_kb(target_id: int) -> InlineKeyboardMarkup:
@@ -13,6 +56,7 @@ def get_setstats_main_kb(target_id: int) -> InlineKeyboardMarkup:
             [InlineKeyboardButton(text="✏️ Edit Single Stat", callback_data=f"astat_single_{target_id}")],
             [InlineKeyboardButton(text="📝 Set All Stats (Wizard)", callback_data=f"astat_wizmenu_{target_id}")],
             [InlineKeyboardButton(text="⚠️ Reset All Stats", callback_data=f"astat_resetask_{target_id}")],
+            [InlineKeyboardButton(text="🚫 Banlist", callback_data="banlist_open")],
             [InlineKeyboardButton(text="❌ Cancel", callback_data="astat_cancel")],
         ]
     )
@@ -112,6 +156,7 @@ def get_setchainstats_main_kb(target_id: int) -> InlineKeyboardMarkup:
             [InlineKeyboardButton(text="✏️ Edit Single Stat", callback_data=f"acstat_single_{target_id}")],
             [InlineKeyboardButton(text="📝 Set All Stats (Wizard)", callback_data=f"acstat_wiz_{target_id}")],
             [InlineKeyboardButton(text="⚠️ Reset ChainWord Stats", callback_data=f"acstat_resetask_{target_id}")],
+            [InlineKeyboardButton(text="🚫 Banlist", callback_data="banlist_open")],
             [InlineKeyboardButton(text="❌ Cancel", callback_data="acstat_cancel")],
         ]
     )

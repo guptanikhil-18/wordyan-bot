@@ -9,7 +9,7 @@ Shared database operations for the unified WORDYAN bot:
 - Combined /botstats & target user resolution
 """
 
-from typing import Optional, List, Dict, Any
+from typing import Optional, List, Dict, Any, Tuple
 from config import ADMIN_IDS
 from database.connection import run_with_db_retry
 
@@ -81,6 +81,29 @@ async def set_user_ban(
             )
 
     await run_with_db_retry(_op)
+
+
+async def get_banned_users(limit: int = 8, offset: int = 0) -> Tuple[List[Dict[str, Any]], int]:
+    """Returns (banned_user_rows, total_banned_count) ordered by user_id."""
+    async def _op(pool):
+        async with pool.acquire() as conn:
+            total = await conn.fetchval(
+                "SELECT COUNT(*) FROM bot_users WHERE is_banned = TRUE"
+            )
+            rows = await conn.fetch(
+                """
+                SELECT user_id, first_name, username, created_at
+                FROM bot_users
+                WHERE is_banned = TRUE
+                ORDER BY created_at DESC NULLS LAST, user_id ASC
+                LIMIT $1 OFFSET $2
+                """,
+                limit,
+                offset,
+            )
+            return [dict(r) for r in rows], int(total or 0)
+
+    return await run_with_db_retry(_op)
 
 
 async def find_user_by_target(target: str) -> Optional[Dict[str, Any]]:
