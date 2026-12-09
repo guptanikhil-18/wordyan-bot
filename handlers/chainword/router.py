@@ -1196,24 +1196,14 @@ async def cmd_chainstats(message: Message) -> None:
         target_id = int(found["user_id"])
         uname = found.get("username")
         fname = found.get("first_name")
-        if fname and uname:
-            display_name = f"{fname} (@{uname})"
-        elif fname:
-            display_name = fname
-        elif uname:
-            display_name = f"@{uname}"
-        else:
-            display_name = f"User_{target_id}"
+        display_name = fname or (f"@{uname}" if uname else f"User_{target_id}")
     else:
         caller = message.from_user
         if not caller:
             return
         target_id = caller.id
-        display_name = (
-            f"{caller.first_name} (@{caller.username})"
-            if caller.first_name and caller.username
-            else (caller.first_name or f"@{caller.username}" if caller.username else f"User_{target_id}")
-        )
+        uname = caller.username
+        display_name = caller.first_name or (f"@{uname}" if uname else f"User_{target_id}")
 
     stats = await get_chainword_stats(target_id)
     if not stats:
@@ -1227,10 +1217,8 @@ async def cmd_chainstats(message: Message) -> None:
         }
     else:
         fname = stats.get("first_name")
-        uname = stats.get("username")
-        if fname and uname:
-            display_name = f"{fname} (@{uname})"
-        elif fname:
+        uname = stats.get("username") or uname
+        if fname:
             display_name = fname
         elif uname:
             display_name = f"@{uname}"
@@ -1261,5 +1249,7 @@ async def cmd_chainstats(message: Message) -> None:
             ("Required", rp, rw),
             ("Chaos", xp, xw),
         ],
+        username=uname,
+        user_id=target_id,
     )
     await message.answer(text, parse_mode="HTML")

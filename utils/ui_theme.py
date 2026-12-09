@@ -78,6 +78,28 @@ def resolve_display_name(row: Dict[str, Any], fallback_idx: Optional[int] = None
     return "Player"
 
 
+def format_identity_lines(
+    display_name: str,
+    username: Optional[str] = None,
+    user_id: Optional[int] = None,
+) -> List[str]:
+    """Builds the standardized identity header block (Name (@username) + UID)."""
+    clean_name = (display_name or "Player").strip()
+    if clean_name in ("-", "@-"):
+        clean_name = f"Player #{str(user_id)[-4:]}" if user_id is not None else "Player"
+
+    clean_user = (username or "").strip().lstrip("@")
+    if clean_user and clean_user != "-" and clean_name.lower() != f"@{clean_user.lower()}":
+        name_line = f"{ACCENT_CROWN} <b>{esc(clean_name)}</b>  <i>(@{esc(clean_user)})</i>"
+    else:
+        name_line = f"{ACCENT_CROWN} <b>{esc(clean_name)}</b>"
+
+    lines = [name_line]
+    if user_id is not None:
+        lines.append(f"🆔 <b>UID:</b> <code>{user_id}</code>")
+    return lines
+
+
 def build_pagination_row(
     prefix: str,
     page: int,
@@ -435,11 +457,15 @@ def format_chainstats_card(
     words_played: int,
     longest_word: str,
     mode_rows: Sequence[Tuple[str, int, int]],
+    username: Optional[str] = None,
+    user_id: Optional[int] = None,
 ) -> str:
     """
     Renders /chainstats in the Premium Minimal + Competitive Gaming layout.
     mode_rows: list of (label, played, wins).
     """
+    losses = max(0, total_played - total_wins)
+    id_block = "\n".join(format_identity_lines(display_name, username=username, user_id=user_id))
     row_lines = [
         f"{ACCENT_DIAMOND} <b>{esc(label)}:</b> <code>{wins:,} Win{'s' if wins != 1 else ''} · {played:,} Played</code>"
         for label, played, wins in mode_rows
@@ -449,9 +475,10 @@ def format_chainstats_card(
     return (
         f"{ACCENT_PURPLE} <b>CHAINWORD STATS</b>\n"
         f"{DIVIDER}\n"
-        f"{ACCENT_CROWN} <b>{esc(display_name)}</b>\n"
-        f"🏆 <b>WIN RATE:</b> <code>{win_rate}</code> <i>({total_wins:,}W / {total_played:,}P)</i>\n"
-        f"🔤 <b>WORDS LINKED:</b> <code>{words_played:,}</code>\n"
+        f"{id_block}\n\n"
+        f"🎮 <b>MATCHES PLAYED:</b> <code>{total_played:,}</code>\n"
+        f"🏆 <b>WIN RATE:</b> <code>{win_rate}</code> <i>({total_wins:,}W / {losses:,}L)</i>\n"
+        f"🔤 <b>WORDS PLAYED:</b> <code>{words_played:,}</code>\n"
         f"📏 <b>LONGEST WORD:</b> <code>{esc(longest_word)}</code>\n\n"
         f"📊 <b>MODE BREAKDOWN</b>\n"
         f"{rows_block}"
@@ -613,6 +640,12 @@ def format_br_podium(
 # PROFILE & LEADERBOARD TEMPLATES
 # ==============================================================================
 
+def _mode_req_line(label: str, current_xp: int, req_xp: int, left_xp: int) -> str:
+    if left_xp <= 0 or current_xp >= req_xp:
+        return f"✅ <b>{label}:</b> <code>{current_xp:,} / {req_xp:,} XP</code> <i>(Done)</i>"
+    return f"🔸 <b>{label}:</b> <code>{current_xp:,} / {req_xp:,} XP</code> <i>({left_xp:,} left)</i>"
+
+
 def format_wordyan_profile(
     header_name: str,
     global_rank: int,
@@ -624,25 +657,37 @@ def format_wordyan_profile(
     w5: int,
     p6: int,
     w6: int,
+    username: Optional[str] = None,
+    user_id: Optional[int] = None,
 ) -> str:
     rank_num = int(prog.get("rank", 1))
     curr_tier = _strip_leading_emoji(prog.get("title", "Newbie"))
+    id_block = "\n".join(format_identity_lines(header_name, username=username, user_id=user_id))
 
     if prog["is_max"]:
         next_block = (
-            f"🎯 <b>MAX TIER REACHED</b>\n"
+            f"🎯 <b>MAX TIER REACHED</b> <i>(Lv.{rank_num:02d})</i>\n"
             f"<code>{progress_bar(1, 1)}</code> <b>100%</b>"
         )
     else:
         t_req = prog["next_total_req"]
+        m_req = prog["next_mode_req"]
         bar = progress_bar(total_points, t_req)
         pct = min(100, int((total_points / t_req) * 100)) if t_req > 0 else 100
         next_tier = _strip_leading_emoji(prog.get("next_title", "")).upper()
+        next_lvl = rank_num + 1
         xp_left = max(0, int(prog.get("total_left", max(0, t_req - total_points))))
+        req_lines = "\n".join([
+            _mode_req_line("4L Mode", p4, m_req, int(prog.get("left_4l", max(0, m_req - p4)))),
+            _mode_req_line("5L Mode", p5, m_req, int(prog.get("left_5l", max(0, m_req - p5)))),
+            _mode_req_line("6L Mode", p6, m_req, int(prog.get("left_6l", max(0, m_req - p6)))),
+        ])
         next_block = (
-            f"🎯 <b>NEXT TIER · {esc(next_tier)}</b>\n"
+            f"🎯 <b>NEXT TIER · {esc(next_tier)}</b> <i>(Lv.{next_lvl:02d})</i>\n"
             f"<code>{bar}</code> <b>{pct}%</b>\n"
-            f"<code>{total_points:,} / {t_req:,} XP</code> · <i>{xp_left:,} XP left</i>"
+            f"<code>{total_points:,} / {t_req:,} XP</code> · <i>{xp_left:,} XP left</i>\n\n"
+            f"📋 <b>PROMOTION REQUIREMENTS</b>\n"
+            f"{req_lines}"
         )
 
     mode_rows = "\n".join([
@@ -654,10 +699,10 @@ def format_wordyan_profile(
     return (
         f"{ACCENT_PURPLE} <b>WORDYAN PROFILE</b> · <code>LVL {rank_num:02d}</code>\n"
         f"{DIVIDER}\n"
-        f"{ACCENT_CROWN} <b>{header_name}</b>\n"
+        f"{id_block}\n"
         f"🏆 <b>GLOBAL RANK:</b> <code>#{global_rank:02d}</code>\n\n"
         f"{ACCENT_BOLT} <b>TOTAL XP:</b> <code>{total_points:,} XP</code>\n"
-        f"🎖 <b>CURRENT TIER:</b> {esc(curr_tier)}\n\n"
+        f"🎖 <b>CURRENT TIER:</b> {esc(curr_tier)} <i>(Lv.{rank_num:02d})</i>\n\n"
         f"{next_block}\n\n"
         f"📊 <b>MODE BREAKDOWN</b>\n"
         f"{mode_rows}"
@@ -676,22 +721,39 @@ def format_abacus_profile(
     mp_played: int,
     mp_wins: int,
     win_rate: str,
+    username: Optional[str] = None,
+    user_id: Optional[int] = None,
+    next_badge: Optional[str] = None,
+    is_max: bool = False,
 ) -> str:
     bar = progress_bar(total_xp, next_xp) if next_xp > 0 else progress_bar(1, 1)
     pct = min(100, int((total_xp / next_xp) * 100)) if next_xp > 0 else 100
     curr_tier = _strip_leading_emoji(badge)
     next_lvl = level + 1
+    id_block = "\n".join(format_identity_lines(safe_name, username=username, user_id=user_id))
+
+    if is_max or (xp_needed <= 0 and total_xp >= next_xp):
+        next_block = (
+            f"📈 <b>MAX RANK REACHED</b> <i>(Lv.{level:02d})</i>\n"
+            f"<code>{progress_bar(1, 1)}</code> <b>100%</b>"
+        )
+    else:
+        next_title = _strip_leading_emoji(next_badge or "")
+        next_suffix = f" <i>({esc(next_title)})</i>" if next_title else ""
+        next_block = (
+            f"📈 <b>NEXT RANK · LVL {next_lvl:02d}</b>{next_suffix}\n"
+            f"<code>{bar}</code> <b>{pct}%</b>\n"
+            f"<code>{total_xp:,} / {next_xp:,} XP</code> · <i>{xp_needed:,} XP left</i>"
+        )
 
     return (
         f"{ACCENT_BLUE} <b>ABACUS PROFILE</b> · <code>LVL {level:02d}</code>\n"
         f"{DIVIDER}\n"
-        f"{ACCENT_CROWN} <b>{safe_name}</b>\n"
+        f"{id_block}\n"
         f"🏆 <b>GLOBAL RANK:</b> <code>#{rank:02d}</code>\n\n"
         f"{ACCENT_BOLT} <b>TOTAL XP:</b> <code>{total_xp:,} XP</code>\n"
-        f"🎖 <b>CURRENT TIER:</b> {esc(curr_tier)}\n\n"
-        f"📈 <b>NEXT LEVEL · LVL {next_lvl:02d}</b>\n"
-        f"<code>{bar}</code> <b>{pct}%</b>\n"
-        f"<code>{total_xp:,} / {next_xp:,} XP</code> · <i>{xp_needed:,} XP left</i>\n\n"
+        f"🎖 <b>CURRENT RANK:</b> {esc(curr_tier)} <i>(Lv.{level:02d})</i>\n\n"
+        f"{next_block}\n\n"
         f"📊 <b>CAREER STATS</b>\n"
         f"{ACCENT_DIAMOND} <b>Solo Solved:</b> <code>{correct_answers:,}</code>\n"
         f"{ACCENT_DIAMOND} <b>BR Matches:</b> <code>{mp_played:,}</code>\n"

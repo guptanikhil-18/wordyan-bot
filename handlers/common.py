@@ -17,6 +17,7 @@ from aiogram.types import Message, CallbackQuery, ChatMemberUpdated
 
 from config import PRIMARY_OWNER_ID
 from game_settings import (
+    ABACUS_MAX_PLAYER_LEVEL,
     START_HUB_TEXT,
     WORDYAN_LEADERBOARD_LIMIT,
     ABACUS_LEADERBOARD_LIMIT,
@@ -73,6 +74,7 @@ from utils.ui_theme import (
     format_abacus_profile,
     format_error,
     format_game_feedback,
+    format_identity_lines,
     format_notice,
     format_wordyan_leaderboard,
     format_wordyan_profile,
@@ -121,26 +123,30 @@ async def _get_cached_abacus_profile_data(user_id: int, username: str | None):
     return player, rank
 
 
-def _format_wordyan_profile_text(profile, global_rank: int, display_name: str) -> str:
-    safe_fallback = html.escape(display_name)
-
+def _format_wordyan_profile_text(
+    profile,
+    global_rank: int,
+    display_name: str,
+    user_id: int | None = None,
+    username: str | None = None,
+) -> str:
     if not profile:
+        id_block = "\n".join(format_identity_lines(display_name, username=username, user_id=user_id))
         return (
             f"🟣 <b>WORDYAN PROFILE</b>\n"
             f"━━━━━━━━━━━━━━━━\n"
-            f"👑 <b>{safe_fallback}</b>\n\n"
+            f"{id_block}\n\n"
             f"<i>No Wordyan games played yet.</i>\n"
             f"Start playing with <code>/new4</code>, <code>/new5</code>, <code>/new6</code> or <code>/st</code>!"
         )
 
     first_name = (profile.get("first_name") or "").strip()
-    username = (profile.get("username") or "").strip().lstrip("@")
+    prof_uname = (profile.get("username") or "").strip().lstrip("@")
+    resolved_uname = prof_uname or ((username or "").strip().lstrip("@") or None)
     if first_name and first_name not in ("-", "@-"):
-        header_name = html.escape(first_name)
-    elif username and username != "-":
-        header_name = f"@{html.escape(username)}"
+        header_name = first_name
     else:
-        header_name = safe_fallback
+        header_name = display_name
 
     modes = profile["modes"]
     m4 = modes.get(4, {})
@@ -166,19 +172,30 @@ def _format_wordyan_profile_text(profile, global_rank: int, display_name: str) -
         w5=w5,
         p6=p6,
         w6=w6,
+        username=resolved_uname,
+        user_id=user_id,
     )
 
 
-def _format_abacus_profile_text(player, rank: int, display_name: str) -> str:
+def _format_abacus_profile_text(
+    player,
+    rank: int,
+    display_name: str,
+    user_id: int | None = None,
+    username: str | None = None,
+) -> str:
     level, badge, next_xp, xp_needed = get_abacus_level_progress(player["total_xp"])
+    is_max = level >= ABACUS_MAX_PLAYER_LEVEL
+    next_badge = None if is_max else get_abacus_badge(level + 1)
 
     mp_played = player.get("mp_played", 0)
     mp_wins = player.get("mp_wins", 0)
     win_rate = f"{(mp_wins / mp_played * 100):.1f}%" if mp_played > 0 else "0.0%"
-    safe_name = html.escape(display_name)
+    resolved_uid = user_id if user_id is not None else player.get("user_id")
+    resolved_uname = (username or "").strip().lstrip("@") or (player.get("username") or "").strip().lstrip("@") or None
 
     return format_abacus_profile(
-        safe_name=safe_name,
+        safe_name=display_name,
         rank=rank,
         badge=badge,
         level=level,
@@ -189,17 +206,25 @@ def _format_abacus_profile_text(player, rank: int, display_name: str) -> str:
         mp_played=int(mp_played),
         mp_wins=int(mp_wins),
         win_rate=win_rate,
+        username=resolved_uname,
+        user_id=resolved_uid,
+        next_badge=next_badge,
+        is_max=is_max,
     )
 
 
-async def build_wordyan_profile_text(user_id: int, display_name: str) -> str:
+async def build_wordyan_profile_text(
+    user_id: int,
+    display_name: str,
+    username: str | None = None,
+) -> str:
     profile, global_rank = await _get_cached_wordyan_profile_data(user_id)
-    return _format_wordyan_profile_text(profile, global_rank, display_name)
+    return _format_wordyan_profile_text(profile, global_rank, display_name, user_id=user_id, username=username)
 
 
 async def build_abacus_profile_text(user_id: int, username: str | None, display_name: str) -> str:
     player, rank = await _get_cached_abacus_profile_data(user_id, username)
-    return _format_abacus_profile_text(player, rank, display_name)
+    return _format_abacus_profile_text(player, rank, display_name, user_id=user_id, username=username)
 
 
 # ==============================================================================
@@ -523,7 +548,7 @@ async def cmd_profile(message: Message) -> None:
         replied = message.reply_to_message.from_user
         target_id = replied.id
         target_username = replied.username
-        display_name = f"@{replied.username}" if replied.username else replied.first_name
+        display_name = replied.first_name or (f"@{replied.username}" if replied.username else f"User_{target_id}")
     elif arg:
         found = await find_user_by_target(arg)
         if not found:
@@ -534,15 +559,15 @@ async def cmd_profile(message: Message) -> None:
             return
         target_id = found["user_id"]
         target_username = found.get("username")
-        display_name = f"@{target_username}" if target_username else (found.get("first_name") or f"User_{target_id}")
+        display_name = found.get("first_name") or (f"@{target_username}" if target_username else f"User_{target_id}")
     else:
         caller = message.from_user
         target_id = caller.id
         target_username = caller.username
-        display_name = f"@{caller.username}" if caller.username else caller.first_name
+        display_name = caller.first_name or (f"@{caller.username}" if caller.username else f"User_{target_id}")
 
     # Default view: Wordyan tab; user can switch to Abacus tab anytime
-    text = await build_wordyan_profile_text(target_id, display_name)
+    text = await build_wordyan_profile_text(target_id, display_name, username=target_username)
     await message.answer(
         text,
         reply_markup=get_profile_tabs_kb(target_id, "word"),
@@ -564,8 +589,8 @@ async def on_profile_tab(callback: CallbackQuery) -> None:
         )
         username = found.get("username") if found else None
         first_name = found.get("first_name") if found else None
-        display_name = f"@{username}" if username else (first_name or f"User_{target_id}")
-        text = _format_wordyan_profile_text(profile, global_rank, display_name)
+        display_name = first_name or (f"@{username}" if username else f"User_{target_id}")
+        text = _format_wordyan_profile_text(profile, global_rank, display_name, user_id=target_id, username=username)
     else:
         found, (player, rank) = await asyncio.gather(
             _get_cached_user_lookup(str(target_id)),
@@ -573,8 +598,8 @@ async def on_profile_tab(callback: CallbackQuery) -> None:
         )
         username = found.get("username") if found else None
         first_name = found.get("first_name") if found else None
-        display_name = f"@{username}" if username else (first_name or f"User_{target_id}")
-        text = _format_abacus_profile_text(player, rank, display_name)
+        display_name = first_name or (f"@{username}" if username else f"User_{target_id}")
+        text = _format_abacus_profile_text(player, rank, display_name, user_id=target_id, username=username)
 
     await safe_edit_text(
         callback.message,
