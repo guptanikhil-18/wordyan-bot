@@ -21,6 +21,7 @@ from game_settings import (
     calculate_wordyan_points,
 )
 from database.common_repo import is_admin_or_owner
+from database.common_repo import record_game_streak
 from database.wordyan_repo import (
     get_wordyan_rank_stats,
     record_game_win,
@@ -95,6 +96,8 @@ async def _bg_record_game_win(
             elapsed_seconds=elapsed_seconds,
             chat_id=chat_id,
         )
+        if length in (4, 5, 6):
+            await record_game_streak(user_id, "wordyan")
         invalidate_wordyan_caches(user_id)
     except Exception:
         logger.exception("Background record_game_win failed for user %s", user_id)

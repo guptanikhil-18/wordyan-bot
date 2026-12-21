@@ -29,7 +29,7 @@ from database.abacus_repo import (
     record_mp_match_played,
     record_mp_match_win,
 )
-from database.common_repo import is_admin_or_owner
+from database.common_repo import is_admin_or_owner, record_game_streak
 from handlers.abacus.math_engine import generate_question
 from handlers.abacus.multiplayer_mgr import abacus_mp_manager, RoomPlayer, RoomTurn
 from keyboards.abacus_kb import get_room_lobby_kb, get_mp_restart_kb
@@ -86,9 +86,10 @@ async def _bg_record_mp_played(players_info: list[tuple[int, str]]) -> None:
             logger.exception("Background record_mp_match_played failed for user %s", uid)
 
 
-async def _bg_record_mp_answer(user_id: int, username: str, xp_gain: int) -> None:
+async def _bg_record_mp_answer(user_id: int, username: Optional[str], xp_gain: int) -> None:
     try:
         await record_correct_answer(user_id, username, xp_gain)
+        await record_game_streak(user_id, "abacus")
         invalidate_abacus_caches(user_id)
     except Exception:
         logger.exception("Background record_correct_answer failed for user %s", user_id)
@@ -135,8 +136,8 @@ def _player_tag_html(player: RoomPlayer) -> str:
     return f'<a href="tg://user?id={player.user_id}"><b>{safe_first}</b></a>'
 
 
-def _player_db_name(player: RoomPlayer) -> str:
-    return player.username or player.first_name
+def _player_db_name(player: RoomPlayer) -> Optional[str]:
+    return player.username or None
 
 
 async def create_room_flow(bot: Bot, chat_id: int, chat_type: str, user: User) -> None:
@@ -700,7 +701,7 @@ async def evaluate_level_completion(chat_id: int, bot: Bot) -> None:
             )
             return
 
-        # Advance to next level or Sudden Death after Q30
+        # Advance to next level or Sudden Death after Q50
         if room.current_level >= ABACUS_CLASSIC_MAX_ROUND:
             room.is_sudden_death = True
             room.sudden_death_round += 1

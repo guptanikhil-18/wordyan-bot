@@ -43,6 +43,7 @@ from keyboards.admin_kb import (
     get_setchainstats_reset_confirm_kb,
     get_setchainstats_prompt_kb,
     get_setchainstats_wizard_step_kb,
+    get_transfer_confirm_kb,
 )
 from utils.telegram_helpers import safe_answer, safe_callback_answer, safe_edit_text
 from utils.ttl_cache import invalidate_all_stats_caches
@@ -61,6 +62,8 @@ from database.common_repo import (
     set_user_ban,
     is_user_banned,
     next_admin_audit_seq,
+    get_transfer_preview,
+    transfer_user_stats,
 )
 from database.wordyan_repo import (
     check_word_exists,
@@ -2250,6 +2253,183 @@ async def on_banlist_callback(callback: CallbackQuery) -> None:
 
 
 # ==============================================================================
+# OWNER DM-ONLY STAT TRANSFER (/transferstats <old_uid> <new_uid>)
+# ==============================================================================
+
+def _format_transfer_snap_line(snap: dict) -> str:
+    w = snap["wordyan"]
+    a = snap["abacus"]
+    c = snap["chainword"]
+    ab_lvl, ab_badge, _, _ = get_abacus_level_progress(a["total_xp"])
+    cw_matches = (
+        c["classic_played"] + c["elim_played"] + c["banned_played"]
+        + c["required_played"] + c["chaos_played"]
+    )
+    cw_wins = (
+        c["classic_wins"] + c["elim_wins"] + c["banned_wins"]
+        + c["required_wins"] + c["chaos_wins"]
+    )
+    lw = html.escape(c["longest_word"] or "—")
+    return (
+        f"  • 🔤 <b>Wordyan:</b> <code>{w['total_score']}</code> pts · "
+        f"<code>{w['games_won']}/{w['total_games']}</code> wins\n"
+        f"  • 🧮 <b>Abacus:</b> <code>{a['total_xp']}</code> XP "
+        f"(Lv {ab_lvl} {html.escape(ab_badge)}) · <code>{a['correct_answers']}</code> solves · "
+        f"<code>{a['mp_wins']}/{a['mp_played']}</code> BR\n"
+        f"  • ⚡ <b>ChainWord:</b> <code>{cw_wins}/{cw_matches}</code> wins · "
+        f"<code>{c['words_played']}</code> words · Best: <code>{lw}</code>"
+    )
+
+
+@admin_router.message(Command("transferstats"), F.chat.type == ChatType.PRIVATE)
+async def cmd_transferstats(message: Message) -> None:
+    if not await _require_owner_dm(message):
+        return
+
+    args = _get_args(message)
+    if len(args) != 2 or not args[0].lstrip("-").isdigit() or not args[1].lstrip("-").isdigit():
+        await safe_answer(
+            message,
+            format_error(
+                "INVALID USAGE",
+                "Usage: <code>/transferstats &lt;old_uid&gt; &lt;new_uid&gt;</code>",
+            ),
+        )
+        return
+
+    old_uid = int(args[0])
+    new_uid = int(args[1])
+    if old_uid <= 0 or new_uid <= 0:
+        await safe_answer(
+            message,
+            format_error("INVALID UID", "Both user IDs must be positive integers."),
+        )
+        return
+    if old_uid == new_uid:
+        await safe_answer(
+            message,
+            format_error("INVALID TRANSFER", "Old UID and New UID cannot be the same."),
+        )
+        return
+
+    preview = await get_transfer_preview(old_uid, new_uid)
+    old_snap = preview["old"]
+    new_snap = preview["new"]
+    if not old_snap["exists"]:
+        await safe_answer(
+            message,
+            format_error("USER NOT FOUND", f"Source user <code>{old_uid}</code> does not exist in the database."),
+        )
+        return
+
+    mode_label = "Merge into existing stats" if new_snap["exists"] else "Direct move (auto-create New UID)"
+    text = (
+        f"🔁 <b>CONFIRM STAT TRANSFER</b>\n"
+        f"━━━━━━━━━━━━━━━━\n"
+        f"• <b>Route:</b> <code>{old_uid}</code> → <code>{new_uid}</code>\n"
+        f"• <b>Mode:</b> {mode_label}\n"
+        f"• <b>Warning:</b> Source stats for <code>{old_uid}</code> will be wiped after transfer.\n"
+        f"┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈\n"
+        f"📤 <b>Source (<code>{old_uid}</code>):</b>\n"
+        f"{_format_transfer_snap_line(old_snap)}\n\n"
+        f"📥 <b>Destination (<code>{new_uid}</code>):</b>\n"
+        f"{_format_transfer_snap_line(new_snap)}\n"
+        f"━━━━━━━━━━━━━━━━"
+    )
+    await safe_answer(message, text, reply_markup=get_transfer_confirm_kb(old_uid, new_uid))
+
+
+@admin_router.callback_query(F.data.startswith("xfer_"), F.chat.type == ChatType.PRIVATE)
+async def on_transferstats_callback(callback: CallbackQuery) -> None:
+    user = callback.from_user
+    if not user or not is_owner(user.id):
+        await safe_callback_answer(callback, "🚫 Owner only.", show_alert=True)
+        return
+    if not callback.message:
+        await safe_callback_answer(callback)
+        return
+
+    parts = (callback.data or "").split("_")
+    if len(parts) != 4:
+        await safe_callback_answer(callback, "Invalid action.", show_alert=True)
+        return
+
+    action = parts[1]
+    old_uid = int(parts[2])
+    new_uid = int(parts[3])
+
+    if action == "cancel":
+        await safe_callback_answer(callback, "Transfer cancelled.")
+        await safe_edit_text(
+            callback.message,
+            format_game_feedback(
+                "❌",
+                "TRANSFER CANCELLED",
+                f"Cancelled stat transfer from <code>{old_uid}</code> → <code>{new_uid}</code>.",
+            ),
+            reply_markup=None,
+        )
+        return
+
+    if action != "confirm":
+        await safe_callback_answer(callback)
+        return
+
+    try:
+        res = await transfer_user_stats(old_uid, new_uid)
+    except ValueError as exc:
+        await safe_callback_answer(callback, str(exc), show_alert=True)
+        await safe_edit_text(
+            callback.message,
+            format_error("TRANSFER FAILED", html.escape(str(exc))),
+            reply_markup=None,
+        )
+        return
+    except Exception as exc:
+        logger.exception("Stat transfer failed (%s -> %s)", old_uid, new_uid)
+        await safe_callback_answer(callback, "Database error during transfer.", show_alert=True)
+        await safe_edit_text(
+            callback.message,
+            format_error("TRANSFER FAILED", f"Unexpected error: <code>{html.escape(str(exc))}</code>"),
+            reply_markup=None,
+        )
+        return
+
+    invalidate_all_stats_caches()
+    await safe_callback_answer(callback, "✅ Transfer complete!")
+
+    summary_text = (
+        f"✅ <b>STAT TRANSFER COMPLETE</b>\n"
+        f"━━━━━━━━━━━━━━━━\n"
+        f"• <b>Transfer:</b> <code>{old_uid}</code> → <code>{new_uid}</code>\n"
+        f"┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈\n"
+        f"📤 <b>Before — Old UID (<code>{old_uid}</code>):</b>\n"
+        f"{_format_transfer_snap_line(res['before_old'])}\n\n"
+        f"📥 <b>Before — New UID (<code>{new_uid}</code>):</b>\n"
+        f"{_format_transfer_snap_line(res['before_new'])}\n"
+        f"┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈\n"
+        f"🧹 <b>After — Old UID (<code>{old_uid}</code>):</b> <i>Wiped to 0</i>\n\n"
+        f"🏆 <b>After — New UID (<code>{new_uid}</code>):</b>\n"
+        f"{_format_transfer_snap_line(res['after_new'])}\n"
+        f"━━━━━━━━━━━━━━━━"
+    )
+    await safe_edit_text(callback.message, summary_text, reply_markup=None)
+
+    asyncio.create_task(
+        _bg_send_admin_audit_report(
+            callback.bot,
+            actor_id=user.id,
+            actor_name=user.first_name or "Owner",
+            actor_username=user.username,
+            action="TRANSFER STATS",
+            target=f"<code>{old_uid}</code> → <code>{new_uid}</code>",
+            details="Transferred Wordyan, Abacus & ChainWord stats and wiped source UID.",
+            chat=callback.message.chat,
+        )
+    )
+
+
+# ==============================================================================
 # GROUP FALLBACK FOR ADMIN COMMANDS & CALLBACKS (DM-ONLY ENFORCEMENT)
 # ==============================================================================
 
@@ -2258,7 +2438,7 @@ _ADMIN_COMMANDS = (
     "maintenance", "broadcast", "ban", "unban", "banlist", "playerinfo",
     "activematches", "stopmatch", "setxp", "setwordxp", "setabacusxp",
     "addxp", "addwordxp", "addabacusxp", "resetstats", "setstats",
-    "setchainstats", "addword", "wordadd", "delword", "worddel",
+    "setchainstats", "transferstats", "addword", "wordadd", "delword", "worddel",
     "wordremove", "addchainword", "delchainword",
 )
 
@@ -2272,7 +2452,7 @@ async def on_admin_cmd_in_group(message: Message) -> None:
 
 
 @admin_router.callback_query(
-    F.data.startswith(("astat_", "acstat_", "banlist_")),
+    F.data.startswith(("astat_", "acstat_", "banlist_", "xfer_")),
     F.chat.type != ChatType.PRIVATE,
 )
 async def on_admin_callback_in_group(callback: CallbackQuery) -> None:

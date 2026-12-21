@@ -19,7 +19,7 @@ from database.chainword_repo import (
     get_chainword_stats,
     record_chainword_match_results,
 )
-from database.common_repo import find_user_by_target, is_admin_or_owner
+from database.common_repo import find_user_by_target, is_admin_or_owner, record_game_streak
 from handlers.chainword.dictionary import CHAIN_WORDS
 from handlers.chainword.engine import (
     CHAIN_LOBBY_TIMEOUT,
@@ -125,6 +125,8 @@ async def _bg_save_chain_results(
 ) -> None:
     try:
         await record_chainword_match_results(mode, participants, winner_ids)
+        for p in participants:
+            await record_game_streak(int(p["user_id"]), "chain")
     except Exception:
         logger.exception("Failed to persist ChainWord match results")
 
@@ -1219,7 +1221,7 @@ async def cmd_chainstats(message: Message) -> None:
         if fname:
             display_name = fname
         elif uname:
-            display_name = f"@{uname}"
+            display_name = uname
 
     cp, cw = int(stats["classic_played"]), int(stats["classic_wins"])
     ep, ew = int(stats["elim_played"]), int(stats["elim_wins"])
@@ -1249,5 +1251,7 @@ async def cmd_chainstats(message: Message) -> None:
         ],
         username=uname,
         user_id=target_id,
+        streak=int(stats.get("chain_streak") or 0),
+        best_streak=int(stats.get("chain_longest_streak") or 0),
     )
     await message.answer(text, parse_mode="HTML")

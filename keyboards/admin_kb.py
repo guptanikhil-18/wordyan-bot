@@ -230,3 +230,20 @@ def get_setchainstats_wizard_step_kb(target_id: int) -> InlineKeyboardMarkup:
             ],
         ]
     )
+
+
+def get_transfer_confirm_kb(old_uid: int, new_uid: int) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text="✅ Confirm Transfer",
+                    callback_data=f"xfer_confirm_{old_uid}_{new_uid}",
+                ),
+                InlineKeyboardButton(
+                    text="❌ Cancel",
+                    callback_data=f"xfer_cancel_{old_uid}_{new_uid}",
+                ),
+            ],
+        ]
+    )

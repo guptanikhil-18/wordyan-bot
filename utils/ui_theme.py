@@ -31,6 +31,48 @@ def esc(value: Any) -> str:
     return html.escape("" if value is None else str(value))
 
 
+def trunc(text: Any, max_len: int = 18) -> str:
+    """Normalizes, truncates to max_len, and HTML-escapes the result."""
+    clean = " ".join(("" if text is None else str(text)).split())
+    if max_len > 1 and len(clean) > max_len:
+        clean = clean[: max_len - 1] + "…"
+    elif max_len >= 0 and len(clean) > max_len:
+        clean = clean[:max_len]
+    return html.escape(clean)
+
+
+def get_streak_rank(streak: int) -> str:
+    """Returns the exact 8-tier streak rank label from current consecutive days."""
+    days = max(0, int(streak or 0))
+    if days >= 120:
+        return "🐦‍🔥 Phoenix"
+    if days >= 60:
+        return "🌌 Supernova"
+    if days >= 30:
+        return "☀️ Inferno"
+    if days >= 15:
+        return "🌋 Wildfire"
+    if days >= 8:
+        return "☄️ Blaze"
+    if days >= 4:
+        return "🔥 Flame"
+    if days >= 1:
+        return "✨ Spark"
+    return "🧊 Cold"
+
+
+def _format_streak_lines(streak: int, best_streak: int) -> str:
+    s_days = max(0, int(streak or 0))
+    b_days = max(s_days, int(best_streak or 0))
+    s_unit = "day" if s_days == 1 else "days"
+    b_unit = "day" if b_days == 1 else "days"
+    rank_label = get_streak_rank(s_days)
+    return (
+        f"🔥 <b>Streak:</b> <code>{s_days} {s_unit}</code> · <i>{rank_label}</i>\n"
+        f"🏅 <b>Best Streak:</b> <code>{b_days} {b_unit}</code>"
+    )
+
+
 def progress_bar(current: int, target: int, width: int = 10) -> str:
     """Renders a crisp 10-segment dark-gaming progress bar (e.g. ▰▰▰▰▰▱▱▱▱▱)."""
     if target <= 0:
@@ -83,18 +125,21 @@ def format_identity_lines(
     username: Optional[str] = None,
     user_id: Optional[int] = None,
 ) -> List[str]:
-    """Builds the standardized identity header block (Name (@username) + UID)."""
+    """Builds the standardized identity header block (Name + Username line + UID)."""
     clean_name = (display_name or "Player").strip()
     if clean_name in ("-", "@-"):
         clean_name = f"Player #{str(user_id)[-4:]}" if user_id is not None else "Player"
 
     clean_user = (username or "").strip().lstrip("@")
-    if clean_user and clean_user != "-" and clean_name.lower() != f"@{clean_user.lower()}":
-        name_line = f"{ACCENT_CROWN} <b>{esc(clean_name)}</b>  <i>(@{esc(clean_user)})</i>"
+    if clean_user and clean_user != "-":
+        username_line = f"👤 <b>Username:</b> <code>{trunc(f'@{clean_user}', 18)}</code>"
     else:
-        name_line = f"{ACCENT_CROWN} <b>{esc(clean_name)}</b>"
+        username_line = "👤 <b>Username:</b> <i>No username</i>"
 
-    lines = [name_line]
+    lines = [
+        f"{ACCENT_CROWN} <b>{trunc(clean_name, 18)}</b>",
+        username_line,
+    ]
     if user_id is not None:
         lines.append(f"🆔 <b>UID:</b> <code>{user_id}</code>")
     return lines
@@ -459,9 +504,11 @@ def format_chainstats_card(
     mode_rows: Sequence[Tuple[str, int, int]],
     username: Optional[str] = None,
     user_id: Optional[int] = None,
+    streak: int = 0,
+    best_streak: int = 0,
 ) -> str:
     """
-    Renders /chainstats with structured <blockquote> containers.
+    Renders /chainstats with a single unified <blockquote> container.
     mode_rows: list of (label, played, wins).
     """
     losses = max(0, total_played - total_wins)
@@ -471,6 +518,8 @@ def format_chainstats_card(
         for label, played, wins in mode_rows
     ]
     rows_block = "\n".join(row_lines)
+    streak_block = _format_streak_lines(streak, best_streak)
+    safe_longest = trunc(longest_word or "—", 18) if longest_word and longest_word != "—" else "—"
 
     return (
         f"{ACCENT_PURPLE} <b>CHAINWORD STATS</b>\n"
@@ -479,8 +528,9 @@ def format_chainstats_card(
         f"<blockquote>🎮 <b>Matches Played:</b> <code>{total_played:,}</code>\n"
         f"🏆 <b>Win Rate:</b> <code>{win_rate}</code> <i>({total_wins:,}W / {losses:,}L)</i>\n"
         f"🔤 <b>Words Played:</b> <code>{words_played:,}</code>\n"
-        f"📏 <b>Longest Word:</b> <code>{esc(longest_word)}</code></blockquote>\n"
-        f"<blockquote>📊 <b>Mode Breakdown</b>\n"
+        f"📏 <b>Longest Word:</b> <code>{safe_longest}</code>\n"
+        f"{streak_block}\n\n"
+        f"📊 <b>Mode Breakdown</b>\n"
         f"{rows_block}</blockquote>"
     )
 
@@ -659,10 +709,13 @@ def format_wordyan_profile(
     w6: int,
     username: Optional[str] = None,
     user_id: Optional[int] = None,
+    streak: int = 0,
+    best_streak: int = 0,
 ) -> str:
     rank_num = int(prog.get("rank", 1))
     curr_tier = _strip_leading_emoji(prog.get("title", "Newbie"))
     id_block = "\n".join(format_identity_lines(header_name, username=username, user_id=user_id))
+    streak_block = _format_streak_lines(streak, best_streak)
 
     mode_rows = "\n".join([
         f"{ACCENT_DIAMOND} <b>4 Letter:</b> <code>{w4:,} Win{'s' if w4 != 1 else ''} · {p4:,} XP</code>",
@@ -675,9 +728,9 @@ def format_wordyan_profile(
             f"🎯 <b>Max Tier Reached</b> (Lv.{rank_num:02d})\n"
             f"<code>{progress_bar(1, 1)}</code> <b>100%</b>"
         )
-        second_quote = (
-            f"<blockquote>📊 <b>Mode Breakdown</b>\n"
-            f"{mode_rows}</blockquote>"
+        details_block = (
+            f"📊 <b>Mode Breakdown</b>\n"
+            f"{mode_rows}"
         )
     else:
         t_req = prog["next_total_req"]
@@ -696,11 +749,11 @@ def format_wordyan_profile(
             _mode_req_line("5L Mode", p5, m_req, int(prog.get("left_5l", max(0, m_req - p5)))),
             _mode_req_line("6L Mode", p6, m_req, int(prog.get("left_6l", max(0, m_req - p6)))),
         ])
-        second_quote = (
-            f"<blockquote>📋 <b>Promotion Requirements</b>\n"
+        details_block = (
+            f"📋 <b>Promotion Requirements</b>\n"
             f"{req_lines}\n\n"
             f"📊 <b>Mode Breakdown</b>\n"
-            f"{mode_rows}</blockquote>"
+            f"{mode_rows}"
         )
 
     return (
@@ -709,9 +762,10 @@ def format_wordyan_profile(
         f"{id_block}\n"
         f"🏆 <b>GLOBAL RANK:</b> <code>#{global_rank:02d}</code>\n"
         f"<blockquote>{ACCENT_BOLT} <b>Total XP:</b> <code>{total_points:,} XP</code>\n"
-        f"🎖 <b>Current Tier:</b> {esc(curr_tier)} (Lv.{rank_num:02d})\n\n"
-        f"{tier_progress_block}</blockquote>\n"
-        f"{second_quote}"
+        f"🎖 <b>Current Tier:</b> {esc(curr_tier)} (Lv.{rank_num:02d})\n"
+        f"{streak_block}\n\n"
+        f"{tier_progress_block}\n\n"
+        f"{details_block}</blockquote>"
     )
 
 
@@ -731,12 +785,15 @@ def format_abacus_profile(
     user_id: Optional[int] = None,
     next_badge: Optional[str] = None,
     is_max: bool = False,
+    streak: int = 0,
+    best_streak: int = 0,
 ) -> str:
     bar = progress_bar(total_xp, next_xp) if next_xp > 0 else progress_bar(1, 1)
     pct = min(100, int((total_xp / next_xp) * 100)) if next_xp > 0 else 100
     curr_tier = _strip_leading_emoji(badge)
     next_lvl = level + 1
     id_block = "\n".join(format_identity_lines(safe_name, username=username, user_id=user_id))
+    streak_block = _format_streak_lines(streak, best_streak)
 
     if is_max or (xp_needed <= 0 and total_xp >= next_xp):
         next_block = (
@@ -758,9 +815,10 @@ def format_abacus_profile(
         f"{id_block}\n"
         f"🏆 <b>GLOBAL RANK:</b> <code>#{rank:02d}</code>\n"
         f"<blockquote>{ACCENT_BOLT} <b>Total XP:</b> <code>{total_xp:,} XP</code>\n"
-        f"🎖 <b>Current Rank:</b> {esc(curr_tier)} (Lv.{level:02d})\n\n"
-        f"{next_block}</blockquote>\n"
-        f"<blockquote>📊 <b>Career Stats</b>\n"
+        f"🎖 <b>Current Rank:</b> {esc(curr_tier)} (Lv.{level:02d})\n"
+        f"{streak_block}\n\n"
+        f"{next_block}\n\n"
+        f"📊 <b>Career Stats</b>\n"
         f"{ACCENT_DIAMOND} <b>Solo Solved:</b> <code>{correct_answers:,}</code>\n"
         f"{ACCENT_DIAMOND} <b>BR Matches:</b> <code>{mp_played:,}</code>\n"
         f"{ACCENT_DIAMOND} <b>BR Wins:</b> <code>{mp_wins:,}</code> <i>({win_rate})</i></blockquote>"

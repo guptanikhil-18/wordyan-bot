@@ -268,7 +268,9 @@ async def get_wordyan_profile(user_id: int) -> Optional[Dict[str, Any]]:
                 return await conn.fetchrow(
                     """
                     SELECT user_id, first_name, username, total_games, games_won, total_score,
-                           COALESCE(xp, 0) AS xp, current_streak, best_streak, fastest_time
+                           COALESCE(xp, 0) AS xp, current_streak, best_streak, fastest_time,
+                           COALESCE(wordyan_streak, 0) AS wordyan_streak,
+                           COALESCE(wordyan_longest_streak, 0) AS wordyan_longest_streak
                     FROM playword_users WHERE user_id = $1;
                     """,
                     user_id,

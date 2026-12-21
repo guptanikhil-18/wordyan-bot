@@ -1,7 +1,7 @@
 """
 handlers/abacus/solo_router.py
 ------------------------------
-Isolated aiogram Router for Abacus Solo Classic (Q1–Q30) and /game mode selector.
+Isolated aiogram Router for Abacus Solo Classic (Q1–Q50) and /game mode selector.
 """
 
 import asyncio
@@ -17,6 +17,7 @@ from aiogram.types import Message, CallbackQuery
 
 from game_settings import ABACUS_LEVEL_SPECS, ABACUS_CLASSIC_MAX_ROUND
 from database.abacus_repo import record_correct_answer
+from database.common_repo import record_game_streak
 from handlers.abacus.math_engine import generate_question
 from handlers.abacus.player_system import calculate_abacus_level, get_abacus_badge
 from handlers.abacus.game_manager import abacus_game_manager, ActiveRound
@@ -57,6 +58,9 @@ _round_start_times: Dict[int, float] = {}
 
 def _format_solved_equation(q_expr: str, correct_ans: int) -> str:
     clean_expr = q_expr.strip()
+    if clean_expr.startswith("Find ?:"):
+        body = clean_expr[len("Find ?:") :].strip()
+        return f"{body.replace('?', str(correct_ans))} (? = {correct_ans})"
     if clean_expr.endswith("= ?"):
         clean_expr = clean_expr[:-3].rstrip()
     elif clean_expr.endswith("=?"):
@@ -75,6 +79,7 @@ async def _bg_record_solo_answer(
 ) -> None:
     try:
         updated_player = await record_correct_answer(user_id, username_val, xp_gain)
+        await record_game_streak(user_id, "abacus")
         invalidate_abacus_caches(user_id)
         new_xp = int(updated_player["total_xp"])
         new_correct = int(updated_player["correct_answers"])
@@ -381,7 +386,7 @@ async def handle_solo_answer(message: Message) -> None:
     correct_ans = 0
     q_level = 1
     round_start = 0.0
-    username_val = user.username or user.first_name
+    username_val = user.username or None
     username_display = f"@{user.username}" if user.username else user.first_name
 
     async with session.lock:

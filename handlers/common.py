@@ -174,6 +174,8 @@ def _format_wordyan_profile_text(
         w6=w6,
         username=resolved_uname,
         user_id=user_id,
+        streak=int(profile.get("wordyan_streak") or 0),
+        best_streak=int(profile.get("wordyan_longest_streak") or 0),
     )
 
 
@@ -192,7 +194,10 @@ def _format_abacus_profile_text(
     mp_wins = player.get("mp_wins", 0)
     win_rate = f"{(mp_wins / mp_played * 100):.1f}%" if mp_played > 0 else "0.0%"
     resolved_uid = user_id if user_id is not None else player.get("user_id")
-    resolved_uname = (username or "").strip().lstrip("@") or (player.get("username") or "").strip().lstrip("@") or None
+    raw_player_uname = (player.get("username") or "").strip().lstrip("@")
+    if raw_player_uname.startswith("User_") and raw_player_uname[5:].isdigit():
+        raw_player_uname = ""
+    resolved_uname = (username or "").strip().lstrip("@") or raw_player_uname or None
 
     return format_abacus_profile(
         safe_name=display_name,
@@ -210,6 +215,8 @@ def _format_abacus_profile_text(
         user_id=resolved_uid,
         next_badge=next_badge,
         is_max=is_max,
+        streak=int(player.get("abacus_streak") or 0),
+        best_streak=int(player.get("abacus_longest_streak") or 0),
     )
 
 
@@ -326,7 +333,7 @@ _CATEGORY_TEXTS = {
     "abacus": (
         "🧮 <b>ABACUS COMMANDS (Speed Math — Groups)</b>\n"
         "━━━━━━━━━━━━━━━━━━━━\n\n"
-        "• <code>/game</code> — Start Abacus Solo Classic (Q1–Q30) immediately\n"
+        "• <code>/game</code> — Start Abacus Solo Classic (Q1–Q50) immediately\n"
         "• <code>/room</code> — Create a multiplayer Battle Royale lobby\n"
         "• <code>/leaveroom</code> — Leave the current Battle Royale room\n"
         "• <code>/cancelroom</code> — Cancel the Battle Royale room (host/admin)\n"
@@ -515,8 +522,8 @@ async def on_hub_callback(callback: CallbackQuery) -> None:
 
     elif action == "hub_profile":
         u = callback.from_user
-        display_name = f"@{u.username}" if u.username else u.first_name
-        text = await build_wordyan_profile_text(u.id, display_name)
+        display_name = u.first_name or f"User_{u.id}"
+        text = await build_wordyan_profile_text(u.id, display_name, username=u.username)
         await safe_edit_text(
             callback.message,
             text,

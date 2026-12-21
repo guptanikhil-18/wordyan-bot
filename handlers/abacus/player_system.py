@@ -1,7 +1,7 @@
 """
 handlers/abacus/player_system.py
 --------------------------------
-Abacus L1–L100 player level and rank badge helpers.
+Abacus L1–L50 player level and rank badge helpers.
 Reads thresholds and badges from game_settings.ABACUS_LEVEL_PROGRESSION.
 """
 

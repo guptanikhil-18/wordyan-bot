@@ -150,6 +150,9 @@ async def init_db() -> None:
             ALTER TABLE playword_users ADD COLUMN IF NOT EXISTS best_streak INTEGER DEFAULT 0;
             ALTER TABLE playword_users ADD COLUMN IF NOT EXISTS xp BIGINT DEFAULT 0;
             ALTER TABLE playword_users ADD COLUMN IF NOT EXISTS fastest_time DOUBLE PRECISION;
+            ALTER TABLE playword_users ADD COLUMN IF NOT EXISTS wordyan_streak INT DEFAULT 0;
+            ALTER TABLE playword_users ADD COLUMN IF NOT EXISTS wordyan_longest_streak INT DEFAULT 0;
+            ALTER TABLE playword_users ADD COLUMN IF NOT EXISTS wordyan_last_date DATE;
 
             CREATE TABLE IF NOT EXISTS playword_scores (
                 id SERIAL PRIMARY KEY,
@@ -190,8 +193,14 @@ async def init_db() -> None:
                 total_xp INTEGER DEFAULT 0,
                 correct_answers INTEGER DEFAULT 0,
                 mp_played INTEGER DEFAULT 0,
-                mp_wins INTEGER DEFAULT 0
+                mp_wins INTEGER DEFAULT 0,
+                abacus_streak INT DEFAULT 0,
+                abacus_longest_streak INT DEFAULT 0,
+                abacus_last_date DATE
             );
+            ALTER TABLE abacus_players ADD COLUMN IF NOT EXISTS abacus_streak INT DEFAULT 0;
+            ALTER TABLE abacus_players ADD COLUMN IF NOT EXISTS abacus_longest_streak INT DEFAULT 0;
+            ALTER TABLE abacus_players ADD COLUMN IF NOT EXISTS abacus_last_date DATE;
         """)
 
         # ------------------------------------------------------------------
@@ -213,6 +222,12 @@ async def init_db() -> None:
                 chaos_played INTEGER DEFAULT 0,
                 chaos_wins INTEGER DEFAULT 0,
                 words_played INTEGER DEFAULT 0,
-                longest_word TEXT DEFAULT ''
+                longest_word TEXT DEFAULT '',
+                chain_streak INT DEFAULT 0,
+                chain_longest_streak INT DEFAULT 0,
+                chain_last_date DATE
             );
+            ALTER TABLE chainword_stats ADD COLUMN IF NOT EXISTS chain_streak INT DEFAULT 0;
+            ALTER TABLE chainword_stats ADD COLUMN IF NOT EXISTS chain_longest_streak INT DEFAULT 0;
+            ALTER TABLE chainword_stats ADD COLUMN IF NOT EXISTS chain_last_date DATE;
         """)

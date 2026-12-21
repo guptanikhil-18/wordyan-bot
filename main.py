@@ -43,9 +43,18 @@ async def _handle_ping(_request: web.Request) -> web.Response:
     return web.Response(text="WORDYAN Bot is Running!")
 
 
+async def _handle_health(_request: web.Request) -> web.Response:
+    return web.Response(
+        text='{"status":"ok"}',
+        status=200,
+        content_type="application/json",
+    )
+
+
 async def _start_health_server() -> web.AppRunner:
     app = web.Application()
     app.router.add_get("/", _handle_ping)
+    app.router.add_get("/health", _handle_health)
     app.router.add_get("/healthz", _handle_ping)
     runner = web.AppRunner(app)
     await runner.setup()
