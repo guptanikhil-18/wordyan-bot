@@ -114,6 +114,7 @@ ADMIN_COMMANDS = [
     BotCommand(command="resetstats", description="[Admin] Reset player stats"),
     BotCommand(command="setstats", description="[Admin] Interactive player stats editor"),
     BotCommand(command="setchainstats", description="[Admin] Interactive ChainWord stats editor"),
+    BotCommand(command="transferstats", description="Transfer user stats (Admin DM)"),
     BotCommand(command="addword", description="[Admin] Add word to dictionary"),
     BotCommand(command="delword", description="[Admin] Remove word from dictionary"),
     BotCommand(command="addchainword", description="[Admin] Add word to ChainWord dictionary"),

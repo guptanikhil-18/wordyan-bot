@@ -47,7 +47,7 @@ from keyboards.admin_kb import (
 )
 from utils.telegram_helpers import safe_answer, safe_callback_answer, safe_edit_text
 from utils.ttl_cache import invalidate_all_stats_caches
-from utils.ui_theme import format_banlist_card, format_error, format_game_feedback, format_success
+from utils.ui_theme import format_banlist_card, format_error, format_game_feedback, format_success, trunc
 from database.common_repo import (
     is_owner,
     is_admin_or_owner,
@@ -375,11 +375,12 @@ async def cmd_admins(message: Message) -> None:
 
     text = (
         "👑 <b>WORDYAN ADMIN DIRECTORY</b>\n"
-        "━━━━━━━━━━━━━━━━━━━━\n\n"
-        f"🔐 <b>Owners ({len(ADMIN_IDS)}):</b>\n"
+        "━━━━━━━━━━━━━━━━\n"
+        f"<blockquote>🔐 <b>Owners ({len(ADMIN_IDS)}):</b>\n"
         + "\n".join(owners_lines)
         + f"\n\n🛡️ <b>Sub-Admins ({len(admins)}):</b>\n"
         + "\n".join(sub_lines)
+        + "</blockquote>"
     )
     await message.answer(text, parse_mode="HTML")
 
@@ -459,7 +460,8 @@ async def cmd_botstats(message: Message) -> None:
 
     text = (
         "📊 <b>WORDYAN SYSTEM METRICS</b>\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
+        "━━━━━━━━━━━━━━━━\n"
+        "<blockquote>"
         f"• <b>Database:</b> <code>PostgreSQL (Connected)</code>\n"
         f"• <b>Total Bot Users:</b> <code>{m['total_users']:,}</code>\n"
         f"• <b>Banned Users:</b> <code>{m['banned_users']:,}</code>\n"
@@ -473,6 +475,7 @@ async def cmd_botstats(message: Message) -> None:
         f"• <b>Players:</b> <code>{m['abacus_players']:,}</code>\n"
         f"• <b>Total Solves:</b> <code>{m['abacus_solves']:,}</code>\n"
         f"• <b>Multiplayer Matches:</b> <code>{m['abacus_mp']:,}</code>"
+        "</blockquote>"
     )
     await message.answer(text, parse_mode="HTML")
 
@@ -493,19 +496,23 @@ async def cmd_maintenance(message: Message) -> None:
     if enabled:
         await message.answer(
             "🚧 <b>MAINTENANCE MODE • ACTIVATED</b>\n"
-            "━━━━━━━━━━━━━━━━━━━━\n"
+            "━━━━━━━━━━━━━━━━\n"
+            "<blockquote>"
             "• <b>Status:</b> 🔴 Maintenance Active\n"
             "• <b>Access:</b> Admins &amp; Owners only\n"
-            "• <b>Effect:</b> Players cannot start or join new games until maintenance ends.",
+            "• <b>Effect:</b> Players cannot start or join new games until maintenance ends."
+            "</blockquote>",
             parse_mode="HTML",
         )
     else:
         await message.answer(
             "🟢 <b>MAINTENANCE MODE • DEACTIVATED</b>\n"
-            "━━━━━━━━━━━━━━━━━━━━\n"
+            "━━━━━━━━━━━━━━━━\n"
+            "<blockquote>"
             "• <b>Status:</b> 🟢 Live &amp; Operational\n"
             "• <b>Access:</b> Open to all players\n"
-            "• <b>Effect:</b> Normal gameplay resumed across all arenas.",
+            "• <b>Effect:</b> Normal gameplay resumed across all arenas."
+            "</blockquote>",
             parse_mode="HTML",
         )
 
@@ -630,11 +637,13 @@ async def cmd_playerinfo(message: Message) -> None:
         await message.answer("❌ Player was not found in the database.")
         return
 
-    safe_name = html.escape(display_name or f"User_{target_id}")
-    uname_disp = f"@{html.escape(target_user)}" if target_user else "None"
+    safe_name = trunc(display_name or f"User_{target_id}", 18)
+    clean_t_user = (target_user or "").strip().lstrip("@")
+    if clean_t_user.startswith("User_") and clean_t_user[5:].isdigit():
+        clean_t_user = ""
+    uname_disp = f"<code>{trunc(f'@{clean_t_user}', 18)}</code>" if clean_t_user else "<i>No username</i>"
 
-    lines = [
-        "👤 <b>PLAYER INFO</b>",
+    body_lines = [
         f"• <b>Name:</b> {safe_name}",
         f"• <b>Username:</b> {uname_disp}",
         f"• <b>User ID:</b> <code>{target_id}</code>",
@@ -659,7 +668,7 @@ async def cmd_playerinfo(message: Message) -> None:
                 f"5L -{w_prog['left_5l']:,} | 6L -{w_prog['left_6l']:,})"
             )
         )
-        lines.extend([
+        body_lines.extend([
             "🔤 <b>WORDYAN STATS</b>",
             f"• <b>Rank:</b> Tier {w_prog['rank']}/{WORDYAN_MAX_RANK} — {w_prog['title']}",
             f"• <b>Progress:</b> {next_info}",
@@ -671,7 +680,7 @@ async def cmd_playerinfo(message: Message) -> None:
             "",
         ])
     else:
-        lines.extend(["🔤 <b>WORDYAN STATS:</b> <i>No data</i>", ""])
+        body_lines.extend(["🔤 <b>WORDYAN STATS:</b> <i>No data</i>", ""])
 
     if a_prof:
         a_xp = a_prof.get("total_xp", 0)
@@ -679,7 +688,7 @@ async def cmd_playerinfo(message: Message) -> None:
         mp_p = a_prof.get("mp_played", 0)
         mp_w = a_prof.get("mp_wins", 0)
         wr = f"{(mp_w / mp_p * 100):.1f}%" if mp_p > 0 else "0.0%"
-        lines.extend([
+        body_lines.extend([
             "🧮 <b>ABACUS STATS</b>",
             f"• <b>Level:</b> {a_lvl} ({a_badge})",
             f"• <b>Abacus XP:</b> {a_xp:,} (Next: {a_left:,} left)",
@@ -688,7 +697,7 @@ async def cmd_playerinfo(message: Message) -> None:
             "",
         ])
     else:
-        lines.extend(["🧮 <b>ABACUS STATS:</b> <i>No data</i>", ""])
+        body_lines.extend(["🧮 <b>ABACUS STATS:</b> <i>No data</i>", ""])
 
     if c_prof:
         cp, cw = int(c_prof["classic_played"]), int(c_prof["classic_wins"])
@@ -699,17 +708,23 @@ async def cmd_playerinfo(message: Message) -> None:
         c_total = cp + ep + bp + rp + xp
         c_wins = cw + ew + bw + rw + xw
         c_wr = f"{(c_wins / c_total * 100):.1f}%" if c_total > 0 else "0.0%"
-        c_longest = html.escape((c_prof.get("longest_word") or "").strip() or "—")
-        lines.extend([
+        raw_longest = (c_prof.get("longest_word") or "").strip()
+        c_longest = trunc(raw_longest, 18) if raw_longest else "—"
+        body_lines.extend([
             "🔗 <b>CHAINWORD STATS</b>",
             f"• <b>Matches / Wins:</b> {c_total:,} / {c_wins:,} ({c_wr})",
             f"• <b>Valid Words:</b> {int(c_prof.get('words_played', 0)):,} | <b>Longest:</b> <code>{c_longest}</code>",
             f"• <b>Modes (P|W):</b> Classic {cp}|{cw} • Elim {ep}|{ew} • Banned {bp}|{bw} • Req {rp}|{rw} • Chaos {xp}|{xw}",
         ])
     else:
-        lines.append("🔗 <b>CHAINWORD STATS:</b> <i>No data</i>")
+        body_lines.append("🔗 <b>CHAINWORD STATS:</b> <i>No data</i>")
 
-    await message.answer("\n".join(lines), parse_mode="HTML")
+    card = (
+        "👤 <b>PLAYER INFO</b>\n"
+        "━━━━━━━━━━━━━━━━\n"
+        "<blockquote>" + "\n".join(body_lines) + "</blockquote>"
+    )
+    await message.answer(card, parse_mode="HTML")
 
 
 @admin_router.message(Command("activematches"), F.chat.type == ChatType.PRIVATE)
@@ -2269,8 +2284,14 @@ def _format_transfer_snap_line(snap: dict) -> str:
         c["classic_wins"] + c["elim_wins"] + c["banned_wins"]
         + c["required_wins"] + c["chaos_wins"]
     )
-    lw = html.escape(c["longest_word"] or "—")
+    raw_lw = (c.get("longest_word") or "").strip()
+    lw = trunc(raw_lw, 18) if raw_lw else "—"
+    raw_uname = (snap.get("username") or "").strip().lstrip("@")
+    if raw_uname.startswith("User_") and raw_uname[5:].isdigit():
+        raw_uname = ""
+    uname_txt = f"<code>{trunc(f'@{raw_uname}', 18)}</code>" if raw_uname else "<i>No username</i>"
     return (
+        f"  • 👤 <b>Username:</b> {uname_txt}\n"
         f"  • 🔤 <b>Wordyan:</b> <code>{w['total_score']}</code> pts · "
         f"<code>{w['games_won']}/{w['total_games']}</code> wins\n"
         f"  • 🧮 <b>Abacus:</b> <code>{a['total_xp']}</code> XP "
@@ -2326,15 +2347,15 @@ async def cmd_transferstats(message: Message) -> None:
     text = (
         f"🔁 <b>CONFIRM STAT TRANSFER</b>\n"
         f"━━━━━━━━━━━━━━━━\n"
+        f"<blockquote>"
         f"• <b>Route:</b> <code>{old_uid}</code> → <code>{new_uid}</code>\n"
         f"• <b>Mode:</b> {mode_label}\n"
-        f"• <b>Warning:</b> Source stats for <code>{old_uid}</code> will be wiped after transfer.\n"
-        f"┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈\n"
+        f"• <b>Warning:</b> Source stats for <code>{old_uid}</code> will be wiped after transfer.\n\n"
         f"📤 <b>Source (<code>{old_uid}</code>):</b>\n"
         f"{_format_transfer_snap_line(old_snap)}\n\n"
         f"📥 <b>Destination (<code>{new_uid}</code>):</b>\n"
-        f"{_format_transfer_snap_line(new_snap)}\n"
-        f"━━━━━━━━━━━━━━━━"
+        f"{_format_transfer_snap_line(new_snap)}"
+        f"</blockquote>"
     )
     await safe_answer(message, text, reply_markup=get_transfer_confirm_kb(old_uid, new_uid))
 
@@ -2355,8 +2376,12 @@ async def on_transferstats_callback(callback: CallbackQuery) -> None:
         return
 
     action = parts[1]
-    old_uid = int(parts[2])
-    new_uid = int(parts[3])
+    try:
+        old_uid = int(parts[2])
+        new_uid = int(parts[3])
+    except ValueError:
+        await safe_callback_answer(callback, "Invalid user ID in callback.", show_alert=True)
+        return
 
     if action == "cancel":
         await safe_callback_answer(callback, "Transfer cancelled.")
@@ -2375,10 +2400,29 @@ async def on_transferstats_callback(callback: CallbackQuery) -> None:
         await safe_callback_answer(callback)
         return
 
+    # Answer callback immediately so Telegram's button never hangs while DB runs
+    await safe_callback_answer(callback, "⏳ Transferring stats...")
+
     try:
         res = await transfer_user_stats(old_uid, new_uid)
+        invalidate_all_stats_caches()
+
+        summary_text = (
+            f"✅ <b>STAT TRANSFER COMPLETE</b>\n"
+            f"━━━━━━━━━━━━━━━━\n"
+            f"<blockquote>"
+            f"• <b>Transfer:</b> <code>{old_uid}</code> → <code>{new_uid}</code>\n\n"
+            f"📤 <b>Before — Old UID (<code>{old_uid}</code>):</b>\n"
+            f"{_format_transfer_snap_line(res['before_old'])}\n\n"
+            f"📥 <b>Before — New UID (<code>{new_uid}</code>):</b>\n"
+            f"{_format_transfer_snap_line(res['before_new'])}\n\n"
+            f"🧹 <b>After — Old UID (<code>{old_uid}</code>):</b> <i>Wiped to 0</i>\n\n"
+            f"🏆 <b>After — New UID (<code>{new_uid}</code>):</b>\n"
+            f"{_format_transfer_snap_line(res['after_new'])}"
+            f"</blockquote>"
+        )
+        await safe_edit_text(callback.message, summary_text, reply_markup=None)
     except ValueError as exc:
-        await safe_callback_answer(callback, str(exc), show_alert=True)
         await safe_edit_text(
             callback.message,
             format_error("TRANSFER FAILED", html.escape(str(exc))),
@@ -2387,33 +2431,12 @@ async def on_transferstats_callback(callback: CallbackQuery) -> None:
         return
     except Exception as exc:
         logger.exception("Stat transfer failed (%s -> %s)", old_uid, new_uid)
-        await safe_callback_answer(callback, "Database error during transfer.", show_alert=True)
         await safe_edit_text(
             callback.message,
-            format_error("TRANSFER FAILED", f"Unexpected error: <code>{html.escape(str(exc))}</code>"),
+            format_error("TRANSFER FAILED", f"SQL/Runtime error: <code>{html.escape(str(exc))}</code>"),
             reply_markup=None,
         )
         return
-
-    invalidate_all_stats_caches()
-    await safe_callback_answer(callback, "✅ Transfer complete!")
-
-    summary_text = (
-        f"✅ <b>STAT TRANSFER COMPLETE</b>\n"
-        f"━━━━━━━━━━━━━━━━\n"
-        f"• <b>Transfer:</b> <code>{old_uid}</code> → <code>{new_uid}</code>\n"
-        f"┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈\n"
-        f"📤 <b>Before — Old UID (<code>{old_uid}</code>):</b>\n"
-        f"{_format_transfer_snap_line(res['before_old'])}\n\n"
-        f"📥 <b>Before — New UID (<code>{new_uid}</code>):</b>\n"
-        f"{_format_transfer_snap_line(res['before_new'])}\n"
-        f"┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈\n"
-        f"🧹 <b>After — Old UID (<code>{old_uid}</code>):</b> <i>Wiped to 0</i>\n\n"
-        f"🏆 <b>After — New UID (<code>{new_uid}</code>):</b>\n"
-        f"{_format_transfer_snap_line(res['after_new'])}\n"
-        f"━━━━━━━━━━━━━━━━"
-    )
-    await safe_edit_text(callback.message, summary_text, reply_markup=None)
 
     asyncio.create_task(
         _bg_send_admin_audit_report(

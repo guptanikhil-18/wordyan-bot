@@ -254,25 +254,26 @@ def format_victory_card(
     footer: str = "",
 ) -> str:
     """
-    Unified Victory / Defeat hierarchy:
+    Unified Victory / Defeat hierarchy inside a single <blockquote>:
     Badge + Game -> Winner -> Answer/Word -> Stats -> XP Breakdown.
     """
-    lines = [
-        f"{badge} <b>{game_title}</b>",
-        DIVIDER,
+    body_lines = [
         f"{ACCENT_CROWN} <b>{winner_label}:</b> {winner_value}",
         f"{ACCENT_BLUE} <b>{answer_label}:</b> <code>{esc(answer_value)}</code>",
     ]
     if stats_lines:
-        lines.append(SUB_DIVIDER)
-        lines.extend(stats_lines)
+        body_lines.append("")
+        body_lines.extend(stats_lines)
     if xp_lines:
-        lines.append(SUB_DIVIDER)
-        lines.extend(xp_lines)
-    lines.append(DIVIDER)
+        body_lines.append("")
+        body_lines.extend(xp_lines)
     if footer:
-        lines.append(footer)
-    return "\n".join(lines)
+        body_lines.extend(["", footer])
+    return (
+        f"{badge} <b>{game_title}</b>\n"
+        f"{DIVIDER}\n"
+        "<blockquote>" + "\n".join(body_lines) + "</blockquote>"
+    )
 
 
 # ==============================================================================
@@ -290,7 +291,7 @@ def format_wordyan_board(
 ) -> str:
     """
     Renders the Wordyan board with tiles on the left and uppercase monospace word
-    on the right, showing only the last 10 guesses for mobile clarity.
+    on the right inside a single <blockquote>, showing only the last 10 guesses.
     """
     left = max(0, max_guesses - used)
     mode_suffix = f" · {esc(mode_tag)}" if mode_tag and mode_tag.lower() != "classic" else ""
@@ -312,10 +313,10 @@ def format_wordyan_board(
         clean_tiles = tiles.replace(" ", "") if " " in tiles and any(c in tiles for c in ("🟢", "🟡", "⚫")) and len(tiles.split()) == len(word) else tiles
         board_rows.append(f"{clean_tiles} <code>{esc(word.upper())}</code>")
 
-    parts = ["\n".join(header_lines), "\n".join(board_rows)]
     if include_footer:
-        parts.append(f"{DIVIDER}\n⏳ <i>{left} guesses left</i>")
-    return "\n".join(parts)
+        board_rows.extend(["", f"⏳ <i>{left} guesses left</i>"])
+
+    return "\n".join(header_lines) + "\n<blockquote>" + "\n".join(board_rows) + "</blockquote>"
 
 
 def format_wordyan_start(length: int, max_guesses: int, is_group: bool) -> str:
@@ -323,8 +324,8 @@ def format_wordyan_start(length: int, max_guesses: int, is_group: bool) -> str:
     return (
         f"{ACCENT_PURPLE} <b>WORDYAN</b> · <code>{length}L</code>\n"
         f"{DIVIDER}\n"
-        f"🎯 Guess the secret <b>{length}-letter</b> word in <b>{max_guesses}</b> tries.{group_hint}\n"
-        f"<i>Type any {length}-letter word to begin!</i>"
+        f"<blockquote>🎯 Guess the secret <b>{length}-letter</b> word in <b>{max_guesses}</b> tries.{group_hint}\n"
+        f"<i>Type any {length}-letter word to begin!</i></blockquote>"
     )
 
 
@@ -364,22 +365,21 @@ def format_wordyan_loss(
     max_guesses: int,
 ) -> str:
     word_len = len(secret_word)
-    card = format_victory_card(
-        badge="💀",
-        game_title="WORDYAN DEFEAT",
-        winner_label="Player",
-        winner_value=player_tag,
-        answer_label="Secret Word",
-        answer_value=secret_word.upper(),
-        stats_lines=[
-            f"🎯 <b>Guesses:</b> <code>{used}/{max_guesses}</code>",
-        ],
-        xp_lines=[
-            f"{ACCENT_BOLT} <b>XP Earned:</b> <code>+0 XP</code>",
-        ],
-        footer=f"💡 Try again with <code>/new{word_len}</code> or <code>/st</code>",
+    board_body = board_text
+    if "<blockquote>" in board_text and "</blockquote>" in board_text:
+        start_idx = board_text.index("<blockquote>") + len("<blockquote>")
+        end_idx = board_text.rindex("</blockquote>")
+        board_body = board_text[start_idx:end_idx]
+
+    return (
+        f"💀 <b>WORDYAN DEFEAT</b> · <code>{word_len}L</code>\n"
+        f"{DIVIDER}\n"
+        f"<blockquote>{board_body}\n\n"
+        f"{ACCENT_CROWN} <b>Player:</b> {player_tag}\n"
+        f"{ACCENT_BLUE} <b>Secret Word:</b> <code>{esc(secret_word.upper())}</code>\n"
+        f"🎯 <b>Guesses:</b> <code>{used}/{max_guesses}</code>  |  {ACCENT_BOLT} <b>XP:</b> <code>+0 XP</code>\n\n"
+        f"💡 Try again with <code>/new{word_len}</code> or <code>/st</code></blockquote>"
     )
-    return f"{board_text}\n\n{card}"
 
 
 # ==============================================================================
@@ -390,11 +390,13 @@ def format_chain_mode_select() -> str:
     return (
         f"{ACCENT_PURPLE} <b>CHAINWORD · SELECT MODE</b>\n"
         f"{DIVIDER}\n"
+        f"<blockquote>"
         f"🔥 <b>Classic</b> · <code>20s</code> · Min length +1/round\n"
         f"📏 <b>Elimination</b> · <code>20s</code> · Lowest total eliminated\n"
         f"🚫 <b>Banned Letter</b> · <code>20s</code> · Forbidden letter/round\n"
         f"🎯 <b>Required Letter</b> · <code>20s</code> · Must-use letter/round\n"
         f"⚡ <b>Chaos Mode</b> · <code>15s</code> · Random rule every turn"
+        f"</blockquote>"
     )
 
 
@@ -414,14 +416,14 @@ def format_chain_lobby(
     return (
         f"{ACCENT_PURPLE} <b>CHAINWORD LOBBY</b>\n"
         f"{DIVIDER}\n"
+        f"<blockquote>"
         f"{ACCENT_BLUE} <b>Mode:</b> {mode_label}\n"
         f"<i>{esc(mode_desc)}</i>\n"
-        f"{ACCENT_CROWN} <b>Host:</b> {host_name}  |  ⏱️ <code>{timeout_sec}s</code> (Min {min_players})\n"
-        f"{SUB_DIVIDER}\n"
+        f"{ACCENT_CROWN} <b>Host:</b> {host_name}  |  ⏱️ <code>{timeout_sec}s</code> (Min {min_players})\n\n"
         f"👥 <b>Roster ({len(player_names)}):</b>\n"
-        f"{roster_block}\n"
-        f"{DIVIDER}\n"
+        f"{roster_block}\n\n"
         f"Tap <b>✅ Join</b> or send <code>/join</code> (<code>/flee</code> to leave)"
+        f"</blockquote>"
     )
 
 
@@ -434,9 +436,11 @@ def format_chain_start(
     return (
         f"{ACCENT_BOLT} <b>CHAINWORD MATCH LIVE</b>\n"
         f"{DIVIDER}\n"
+        f"<blockquote>"
         f"{ACCENT_BLUE} <b>Mode:</b> {mode_label} (<code>{time_limit}s/turn</code>)\n"
         f"🏁 <b>Start Word:</b> <code>{esc(start_word)}</code>\n"
         f"👥 <b>Order:</b> {order_text}"
+        f"</blockquote>"
     )
 
 
@@ -454,11 +458,12 @@ def format_chain_turn(
     return (
         f"{ACCENT_PURPLE} <b>CHAINWORD</b> · {mode_label} · <code>R{round_num}</code>{chaos_badge}\n"
         f"{DIVIDER}\n"
+        f"<blockquote>"
         f"👤 <b>Turn:</b> {player_tag}\n"
-        f"🔤 <b>Last Word:</b> <code>{esc(current_word)}</code>  ➡️  Start with <b>[ {esc(needed_start)} ]</b>\n"
-        f"{SUB_DIVIDER}\n"
+        f"🔤 <b>Last Word:</b> <code>{esc(current_word)}</code>  ➡️  Start with <b>[ {esc(needed_start)} ]</b>\n\n"
         f"{constraint_lines}\n"
         f"⏱️ <b>Timer:</b> <code>{time_limit}s</code>"
+        f"</blockquote>"
     )
 
 
@@ -481,16 +486,16 @@ def format_chain_victory(
     return (
         f"{header}\n"
         f"{DIVIDER}\n"
+        f"<blockquote>"
         f"{reason_banner}\n"
-        f"{winner_line}"
-        f"{SUB_DIVIDER}\n"
+        f"{winner_line}\n"
         f"{ACCENT_BLUE} <b>Mode:</b> {mode_label}\n"
         f"🔗 <b>Chained:</b> <code>{total_words}</code> words (<code>{rounds_played}</code> rounds)\n"
-        f"📏 <b>Longest:</b> {longest_line}\n"
-        f"{SUB_DIVIDER}\n"
+        f"📏 <b>Longest:</b> {longest_line}\n\n"
         f"📊 <b>Standings:</b>\n"
         + "\n".join(summary_lines)
-        + f"\n{DIVIDER}\n💡 Start a new match anytime with <code>/chain</code>!"
+        + f"\n\n💡 Start a new match anytime with <code>/chain</code>!"
+        f"</blockquote>"
     )
 
 
