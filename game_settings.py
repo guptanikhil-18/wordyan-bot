@@ -40,7 +40,7 @@ HELP_TEXT: str = (
     "━━━━━━━━━━━━━━━━\n\n"
     "🔤 <b>1. WORDYAN (Word Guess)</b>\n"
     "• Start in DM or Group: <code>/new4</code>, <code>/new5</code>, <code>/new6</code>, or <code>/st</code>\n"
-    "• Guess the secret word within <b>30 chances</b>.\n"
+    "• Guess the secret word within <b>15 chances</b>.\n"
     "• 🟢 Green = Exact spot\n"
     "• 🟡 Yellow = In the word, wrong spot\n"
     "• ⚫ Black = Not in the word\n"
@@ -90,7 +90,7 @@ BTN_ABACUS_START_AGAIN: str = "🔄 START AGAIN"
 # ==============================================================================
 # 3. WORDYAN GAME SETTINGS & SEPARATE XP / LEVEL SYSTEM
 # ==============================================================================
-WORDYAN_MAX_GUESSES: int = 30
+WORDYAN_MAX_GUESSES: int = 15
 WORDYAN_VALID_LENGTHS: Tuple[int, ...] = (4, 5, 6)
 WORDYAN_LEADERBOARD_TZ: str = "Asia/Kolkata"
 WORDYAN_LEADERBOARD_LIMIT: int = 10
@@ -101,13 +101,12 @@ def calculate_wordyan_points(
     attempts_used: int,
 ) -> int:
     """
-    Exact 30-guess Wordyan points formula: max(0, max_guesses - attempts_used).
-    - 1st guess  -> 29 pts
-    - 7th guess  -> 23 pts
-    - 15th guess -> 15 pts
-    - 30th guess -> 0 pts
+    Wordyan points formula: max(0, max_guesses - attempts_used) * 2.
+    - 1st guess  -> 28 pts
+    - 8th guess  -> 14 pts
+    - 15th guess -> 0 pts
     """
-    return max(0, max_guesses - attempts_used)
+    return max(0, max_guesses - attempts_used) * 2
 
 
 # Wordyan 8-Tier Rank System (Ranks 1–8)

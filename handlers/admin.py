@@ -1224,7 +1224,7 @@ async def cmd_setstats(message: Message, state: FSMContext) -> None:
     )
 
 
-@admin_router.callback_query(F.data.startswith("astat_"), F.chat.type == ChatType.PRIVATE)
+@admin_router.callback_query(F.data.startswith("astat_"), F.message.chat.type == ChatType.PRIVATE)
 async def on_admin_setstats_callback(callback: CallbackQuery, state: FSMContext) -> None:
     asyncio.create_task(safe_callback_answer(callback))
     if not callback.from_user or not await is_admin_or_owner(callback.from_user.id):
@@ -1833,7 +1833,7 @@ async def cmd_setchainstats(message: Message, state: FSMContext) -> None:
     )
 
 
-@admin_router.callback_query(F.data.startswith("acstat_"), F.chat.type == ChatType.PRIVATE)
+@admin_router.callback_query(F.data.startswith("acstat_"), F.message.chat.type == ChatType.PRIVATE)
 async def on_admin_setchainstats_callback(callback: CallbackQuery, state: FSMContext) -> None:
     asyncio.create_task(safe_callback_answer(callback))
     if not callback.from_user or not await is_admin_or_owner(callback.from_user.id):
@@ -2207,7 +2207,7 @@ async def cmd_banlist(message: Message) -> None:
     await safe_answer(message, text, reply_markup=kb)
 
 
-@admin_router.callback_query(F.data.startswith("banlist_"), F.chat.type == ChatType.PRIVATE)
+@admin_router.callback_query(F.data.startswith("banlist_"), F.message.chat.type == ChatType.PRIVATE)
 async def on_banlist_callback(callback: CallbackQuery) -> None:
     user = callback.from_user
     if not user or not is_owner(user.id):
@@ -2275,7 +2275,7 @@ def _format_transfer_snap_line(snap: dict) -> str:
     w = snap["wordyan"]
     a = snap["abacus"]
     c = snap["chainword"]
-    ab_lvl, ab_badge, _, _ = get_abacus_level_progress(a["total_xp"])
+    ab_lvl, _, _, _ = get_abacus_level_progress(a["total_xp"])
     cw_matches = (
         c["classic_played"] + c["elim_played"] + c["banned_played"]
         + c["required_played"] + c["chaos_played"]
@@ -2287,18 +2287,14 @@ def _format_transfer_snap_line(snap: dict) -> str:
     raw_lw = (c.get("longest_word") or "").strip()
     lw = trunc(raw_lw, 18) if raw_lw else "—"
     raw_uname = (snap.get("username") or "").strip().lstrip("@")
-    if raw_uname.startswith("User_") and raw_uname[5:].isdigit():
+    if " " in raw_uname or (raw_uname.startswith("User_") and raw_uname[5:].isdigit()):
         raw_uname = ""
     uname_txt = f"<code>{trunc(f'@{raw_uname}', 18)}</code>" if raw_uname else "<i>No username</i>"
     return (
-        f"  • 👤 <b>Username:</b> {uname_txt}\n"
-        f"  • 🔤 <b>Wordyan:</b> <code>{w['total_score']}</code> pts · "
-        f"<code>{w['games_won']}/{w['total_games']}</code> wins\n"
-        f"  • 🧮 <b>Abacus:</b> <code>{a['total_xp']}</code> XP "
-        f"(Lv {ab_lvl} {html.escape(ab_badge)}) · <code>{a['correct_answers']}</code> solves · "
-        f"<code>{a['mp_wins']}/{a['mp_played']}</code> BR\n"
-        f"  • ⚡ <b>ChainWord:</b> <code>{cw_wins}/{cw_matches}</code> wins · "
-        f"<code>{c['words_played']}</code> words · Best: <code>{lw}</code>"
+        f"• 👤 {uname_txt}\n"
+        f"• 🔤 <b>Wordyan:</b> <code>{w['total_score']:,}</code> pts · <code>{w['games_won']}/{w['total_games']}</code>W\n"
+        f"• 🧮 <b>Abacus:</b> <code>{a['total_xp']:,}</code> XP · Lv {ab_lvl} · <code>{a['correct_answers']}</code> solves · <code>{a['mp_wins']}/{a['mp_played']}</code> BR\n"
+        f"• ⚡ <b>ChainWord:</b> <code>{cw_wins}/{cw_matches}</code>W · <code>{c['words_played']}</code> words · Best: <code>{lw}</code>"
     )
 
 
@@ -2360,19 +2356,23 @@ async def cmd_transferstats(message: Message) -> None:
     await safe_answer(message, text, reply_markup=get_transfer_confirm_kb(old_uid, new_uid))
 
 
-@admin_router.callback_query(F.data.startswith("xfer_"), F.chat.type == ChatType.PRIVATE)
+@admin_router.callback_query(F.data.startswith("xfer_"), F.message.chat.type == ChatType.PRIVATE)
 async def on_transferstats_callback(callback: CallbackQuery) -> None:
+    await safe_callback_answer(callback, "Processing...")
     user = callback.from_user
     if not user or not is_owner(user.id):
         await safe_callback_answer(callback, "🚫 Owner only.", show_alert=True)
         return
     if not callback.message:
-        await safe_callback_answer(callback)
         return
 
     parts = (callback.data or "").split("_")
     if len(parts) != 4:
-        await safe_callback_answer(callback, "Invalid action.", show_alert=True)
+        await safe_edit_text(
+            callback.message,
+            format_error("TRANSFER FAILED", "Invalid callback payload."),
+            reply_markup=None,
+        )
         return
 
     action = parts[1]
@@ -2380,11 +2380,14 @@ async def on_transferstats_callback(callback: CallbackQuery) -> None:
         old_uid = int(parts[2])
         new_uid = int(parts[3])
     except ValueError:
-        await safe_callback_answer(callback, "Invalid user ID in callback.", show_alert=True)
+        await safe_edit_text(
+            callback.message,
+            format_error("TRANSFER FAILED", "Invalid user ID in callback payload."),
+            reply_markup=None,
+        )
         return
 
     if action == "cancel":
-        await safe_callback_answer(callback, "Transfer cancelled.")
         await safe_edit_text(
             callback.message,
             format_game_feedback(
@@ -2397,11 +2400,7 @@ async def on_transferstats_callback(callback: CallbackQuery) -> None:
         return
 
     if action != "confirm":
-        await safe_callback_answer(callback)
         return
-
-    # Answer callback immediately so Telegram's button never hangs while DB runs
-    await safe_callback_answer(callback, "⏳ Transferring stats...")
 
     try:
         res = await transfer_user_stats(old_uid, new_uid)
@@ -2422,18 +2421,11 @@ async def on_transferstats_callback(callback: CallbackQuery) -> None:
             f"</blockquote>"
         )
         await safe_edit_text(callback.message, summary_text, reply_markup=None)
-    except ValueError as exc:
-        await safe_edit_text(
-            callback.message,
-            format_error("TRANSFER FAILED", html.escape(str(exc))),
-            reply_markup=None,
-        )
-        return
     except Exception as exc:
         logger.exception("Stat transfer failed (%s -> %s)", old_uid, new_uid)
         await safe_edit_text(
             callback.message,
-            format_error("TRANSFER FAILED", f"SQL/Runtime error: <code>{html.escape(str(exc))}</code>"),
+            format_error("TRANSFER FAILED", f"Error: <code>{html.escape(str(exc))}</code>"),
             reply_markup=None,
         )
         return
@@ -2476,7 +2468,7 @@ async def on_admin_cmd_in_group(message: Message) -> None:
 
 @admin_router.callback_query(
     F.data.startswith(("astat_", "acstat_", "banlist_", "xfer_")),
-    F.chat.type != ChatType.PRIVATE,
+    F.message.chat.type != ChatType.PRIVATE,
 )
 async def on_admin_callback_in_group(callback: CallbackQuery) -> None:
     await safe_callback_answer(

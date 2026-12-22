@@ -408,12 +408,18 @@ async def _read_transfer_snapshot(conn, uid: int) -> Dict[str, Any]:
         or (pw_row["first_name"] if pw_row else None)
         or (cw_row["first_name"] if cw_row else None)
     )
-    username = (
-        (bot_row["username"] if bot_row else None)
-        or (pw_row["username"] if pw_row else None)
-        or (ab_row["username"] if ab_row else None)
-        or (cw_row["username"] if cw_row else None)
-    )
+    if bot_row is not None:
+        raw_uname = bot_row["username"]
+    else:
+        raw_uname = (
+            (pw_row["username"] if pw_row else None)
+            or (cw_row["username"] if cw_row else None)
+        )
+    clean_uname = (raw_uname or "").strip().lstrip("@")
+    if not clean_uname or " " in clean_uname or (clean_uname.startswith("User_") and clean_uname[5:].isdigit()):
+        username = None
+    else:
+        username = clean_uname
 
     modes_map = {int(r["word_length"]): dict(r) for r in pw_modes}
     return {

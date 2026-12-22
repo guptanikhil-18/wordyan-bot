@@ -23,7 +23,7 @@ ACCENT_BOLT: str = "⚡"
 ACCENT_CROWN: str = "👑"
 ACCENT_DIAMOND: str = "🔹"
 
-WORDYAN_MAX_VISIBLE_ROWS: int = 10
+WORDYAN_MAX_VISIBLE_ROWS: int = 15
 
 
 def esc(value: Any) -> str:
@@ -284,14 +284,14 @@ def format_wordyan_board(
     guesses: Sequence[Tuple[str, str]],
     length: int,
     used: int,
-    max_guesses: int = 30,
+    max_guesses: int = 15,
     include_footer: bool = True,
     mode_tag: Optional[str] = None,
     mode_rule: Optional[str] = None,
 ) -> str:
     """
     Renders the Wordyan board with tiles on the left and uppercase monospace word
-    on the right inside a single <blockquote>, showing only the last 10 guesses.
+    on the right inside a single <blockquote>, showing all guesses made so far.
     """
     left = max(0, max_guesses - used)
     mode_suffix = f" · {esc(mode_tag)}" if mode_tag and mode_tag.lower() != "classic" else ""
@@ -302,15 +302,17 @@ def format_wordyan_board(
         header_lines.append(f"{ACCENT_DIAMOND} <i>{esc(mode_rule)}</i>")
     header_lines.append(DIVIDER)
 
-    visible = list(guesses[-WORDYAN_MAX_VISIBLE_ROWS:])
-    hidden_count = max(0, len(guesses) - len(visible))
-
     board_rows: List[str] = []
-    if hidden_count > 0:
-        board_rows.append(f"<i>⋯ {hidden_count} earlier guess{'es' if hidden_count != 1 else ''}</i>")
-
-    for word, tiles in visible:
-        clean_tiles = tiles.replace(" ", "") if " " in tiles and any(c in tiles for c in ("🟢", "🟡", "⚫")) and len(tiles.split()) == len(word) else tiles
+    for word, tiles in guesses:
+        clean_tiles = (
+            tiles.replace(" ", "")
+            .replace("🟩", "🟢")
+            .replace("🟨", "🟡")
+            .replace("🟠", "🟡")
+            .replace("⬛", "⚫")
+            .replace("⬜", "⚫")
+            .replace("⚪", "⚫")
+        )
         board_rows.append(f"{clean_tiles} <code>{esc(word.upper())}</code>")
 
     if include_footer:
