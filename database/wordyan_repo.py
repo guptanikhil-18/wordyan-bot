@@ -110,7 +110,7 @@ async def record_game_win(
     chat_id: Optional[int] = None,
 ) -> Dict[str, Any]:
     """Saves a Wordyan win: updates per-length stats, playword_scores, and total_score (= 4L+5L+6L)."""
-    points = calculate_wordyan_points(max_guesses, used)
+    points = calculate_wordyan_points(max_guesses, used, length)
     solve_sec = round(max(0.1, elapsed_seconds), 2)
 
     async def _op(pool):
@@ -742,3 +742,56 @@ async def set_wordyan_full_stats(user_id: int, xp: int, score: int, games: int, 
             return bool(res)
 
     return await run_with_db_retry(_op)
+
+
+async def award_wordyan_clue_assist(
+    user_id: int,
+    first_name: Optional[str],
+    username: Optional[str],
+    length: int,
+    assist_xp: int,
+) -> None:
+    """Awards end-of-match Clue Assist XP (without incrementing wins/games)."""
+    xp_add = max(0, min(5, int(assist_xp)))
+    if xp_add <= 0:
+        return
+
+    async def _op(pool):
+        async with pool.acquire() as conn:
+            async with conn.transaction():
+                await _upsert_wordyan_user(conn, user_id, first_name, username)
+                if length in WORDYAN_VALID_LENGTHS:
+                    await conn.execute(
+                        """
+                        INSERT INTO playword_mode_stats (user_id, word_length, games, wins, points, best_points, attempts_sum)
+                        VALUES ($1, $2, 0, 0, $3, 0, 0)
+                        ON CONFLICT (user_id, word_length) DO UPDATE
+                        SET points = playword_mode_stats.points + $3;
+                        """,
+                        user_id,
+                        length,
+                        xp_add,
+                    )
+                mode_total = await conn.fetchval(
+                    """
+                    SELECT COALESCE(SUM(points), 0)
+                    FROM playword_mode_stats
+                    WHERE user_id = $1 AND word_length = ANY($2::int[]);
+                    """,
+                    user_id,
+                    list(WORDYAN_VALID_LENGTHS),
+                )
+                total_points = int(mode_total or 0)
+                await conn.execute(
+                    """
+                    UPDATE playword_users
+                    SET total_score = GREATEST(total_score + $1, $2),
+                        xp = GREATEST(xp + $1, $2)
+                    WHERE user_id = $3;
+                    """,
+                    xp_add,
+                    total_points,
+                    user_id,
+                )
+
+    await run_with_db_retry(_op)

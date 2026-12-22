@@ -339,8 +339,19 @@ def format_wordyan_win(
     elapsed: float,
     points: int,
     rank_title: str,
+    clue_assists: Optional[Sequence[Tuple[str, int]]] = None,
 ) -> str:
     word_len = len(secret_word)
+    xp_lines = [
+        f"{ACCENT_BOLT} <b>XP Earned:</b> <b>+{points} XP</b>",
+        f"🎖️ <b>Rank:</b> {esc(rank_title)}",
+    ]
+    if clue_assists:
+        xp_lines.append("")
+        xp_lines.append("🤝 <b>Clue Assists:</b>")
+        for name, a_xp in clue_assists:
+            xp_lines.append(f"• {trunc(name, 18)} (<code>+{a_xp} XP</code>)")
+
     return format_victory_card(
         badge="🏆",
         game_title="WORDYAN VICTORY",
@@ -351,10 +362,7 @@ def format_wordyan_win(
         stats_lines=[
             f"🎯 <b>Guesses:</b> <code>{used}/{max_guesses}</code>  |  ⏱️ <b>Time:</b> <code>{elapsed:.1f}s</code>",
         ],
-        xp_lines=[
-            f"{ACCENT_BOLT} <b>XP Earned:</b> <b>+{points} XP</b>",
-            f"🎖️ <b>Rank:</b> {esc(rank_title)}",
-        ],
+        xp_lines=xp_lines,
         footer=f"💡 Quick replay: <code>/new{word_len}</code> or <code>/st</code>",
     )
 
@@ -611,6 +619,32 @@ def format_abacus_solo_win(
     )
 
 
+def format_abacus_summit_poster(
+    solver_display: str,
+    solved_eq: str,
+    speed_str: str,
+    xp_gain: int,
+    full_clears: int,
+    total_correct: Optional[int] = None,
+) -> str:
+    """Epic English Victory Poster for completing the full 1->30 Abacus Summit."""
+    solves_line = (
+        f"📊 <b>Career Solves:</b> <code>{total_correct:,}</code>  |  "
+        if total_correct is not None
+        else ""
+    )
+    return (
+        f"🏔️ <b>ABACUS 30/30 SUMMIT CLEAR!</b>\n"
+        f"{DIVIDER}\n"
+        f"<blockquote>👑 <b>Summit Champion:</b> {solver_display}\n"
+        f"🧮 <b>Final Equation:</b> <code>{esc(solved_eq)}</code>\n\n"
+        f"⚡ <b>Final Solve Speed:</b> <code>{speed_str}</code>\n"
+        f"✨ <b>Round 30 Reward:</b> <b>+{xp_gain:,} XP</b>\n"
+        f"{solves_line}🏅 <b>30/30 Gauntlet Clears:</b> <code>{full_clears:,}</code>\n\n"
+        f"<i>Conquered all 30 rounds from Q1 to Q30 in a single unbroken run!</i></blockquote>"
+    )
+
+
 def format_br_lobby(
     host_name: str,
     player_names: Sequence[str],
@@ -794,6 +828,7 @@ def format_abacus_profile(
     is_max: bool = False,
     streak: int = 0,
     best_streak: int = 0,
+    full_clears: int = 0,
 ) -> str:
     bar = progress_bar(total_xp, next_xp) if next_xp > 0 else progress_bar(1, 1)
     pct = min(100, int((total_xp / next_xp) * 100)) if next_xp > 0 else 100
@@ -828,7 +863,8 @@ def format_abacus_profile(
         f"📊 <b>Career Stats</b>\n"
         f"{ACCENT_DIAMOND} <b>Solo Solved:</b> <code>{correct_answers:,}</code>\n"
         f"{ACCENT_DIAMOND} <b>BR Matches:</b> <code>{mp_played:,}</code>\n"
-        f"{ACCENT_DIAMOND} <b>BR Wins:</b> <code>{mp_wins:,}</code> <i>({win_rate})</i></blockquote>"
+        f"{ACCENT_DIAMOND} <b>BR Wins:</b> <code>{mp_wins:,}</code> <i>({win_rate})</i>\n"
+        f"🏅 <b>30/30 Gauntlet Clears:</b> <code>{full_clears:,}</code></blockquote>"
     )
 
 

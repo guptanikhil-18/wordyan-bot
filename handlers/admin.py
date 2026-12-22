@@ -698,6 +698,7 @@ async def cmd_playerinfo(message: Message) -> None:
             f"• <b>Abacus XP:</b> {a_xp:,} (Next: {a_left:,} left)",
             f"• <b>Classic Solves:</b> {a_prof.get('correct_answers', 0):,}",
             f"• <b>Battle Royale:</b> {mp_w}/{mp_p} wins ({wr})",
+            f"• <b>30/30 Gauntlet Clears:</b> <code>{int(a_prof.get('full_clears', 0) or 0):,}</code>",
             "",
         ])
     else:

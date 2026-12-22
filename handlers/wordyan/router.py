@@ -23,6 +23,7 @@ from game_settings import (
 from database.common_repo import is_admin_or_owner
 from database.common_repo import record_game_streak
 from database.wordyan_repo import (
+    award_wordyan_clue_assist,
     get_wordyan_rank_stats,
     record_game_win,
     record_game_loss,
@@ -41,6 +42,7 @@ from utils.chat_lock import (
     get_chat_start_lock,
 )
 from utils.telegram_helpers import (
+    react_winner,
     safe_answer,
     safe_callback_answer,
     safe_edit_reply_markup,
@@ -414,9 +416,10 @@ async def handle_wordyan_guesses(message: Message, state: FSMContext) -> None:
         await state.clear()
         invalidate_wordyan_caches(user.id)
         elapsed = float(data.get("elapsed", 0.0))
-        points = calculate_wordyan_points(WORDYAN_MAX_GUESSES, data["used"])
+        word_len = data["word_len"]
+        points = calculate_wordyan_points(WORDYAN_MAX_GUESSES, data["used"], word_len)
 
-        old_stats, new_stats = wordyan_engine.bump_cached_win(user.id, data["word_len"], points)
+        old_stats, new_stats = wordyan_engine.bump_cached_win(user.id, word_len, points)
         old_rank = calculate_wordyan_rank(
             old_stats["total"], old_stats[4], old_stats[5], old_stats[6]
         )
@@ -425,8 +428,24 @@ async def handle_wordyan_guesses(message: Message, state: FSMContext) -> None:
         )
         new_title = get_wordyan_rank_title(new_rank)
 
+        clue_credits: Dict[int, int] = data.get("clue_credits") or {}
+        clue_assists_display: list[tuple[str, int]] = []
+        assist_awards: list[tuple[int, int]] = []
+        for uid, credits in clue_credits.items():
+            if uid == user.id or credits < 1:
+                continue
+            assist_xp = min(5, int(credits))
+            assist_awards.append((uid, assist_xp))
+            label = f"Player #{str(uid)[-4:]}"
+            try:
+                member = await message.chat.get_member(uid)
+                if member and member.user:
+                    label = member.user.first_name or (f"@{member.user.username}" if member.user.username else label)
+            except Exception:
+                pass
+            clue_assists_display.append((label, assist_xp))
+
         winner_tag = f"@{html.escape(user.username)}" if user.username else html.escape(user.first_name or "Player")
-        word_len = data["word_len"]
         reply_text = format_wordyan_win(
             winner_tag=winner_tag,
             secret_word=data["secret"],
@@ -435,12 +454,14 @@ async def handle_wordyan_guesses(message: Message, state: FSMContext) -> None:
             elapsed=elapsed,
             points=points,
             rank_title=new_title,
+            clue_assists=clue_assists_display,
         )
         await message.reply(
             reply_text,
             reply_markup=get_wordyan_end_kb(word_len),
             parse_mode="HTML",
         )
+        asyncio.create_task(react_winner(message.bot, chat_id, message.message_id))
 
         if new_rank > old_rank:
             await message.reply(
@@ -454,12 +475,21 @@ async def handle_wordyan_guesses(message: Message, state: FSMContext) -> None:
                 first_name=user.first_name,
                 username=user.username,
                 word=data["secret"],
-                length=data["word_len"],
+                length=word_len,
                 used=data["used"],
                 elapsed_seconds=elapsed,
                 chat_id=chat_id,
             )
         )
+        if assist_awards:
+            async def _bg_assists() -> None:
+                for a_uid, a_xp in assist_awards:
+                    try:
+                        await award_wordyan_clue_assist(a_uid, None, None, word_len, a_xp)
+                        invalidate_wordyan_caches(a_uid)
+                    except Exception:
+                        logger.exception("Clue assist award failed for %s", a_uid)
+            asyncio.create_task(_bg_assists())
 
     elif status == "LOSS":
         await state.clear()

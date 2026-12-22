@@ -27,6 +27,9 @@ class WordyanSession:
     start_time: float = field(default_factory=time.time)
     guesses: List[Tuple[str, str]] = field(default_factory=list)
     guessed_words: Set[str] = field(default_factory=set)
+    discovered_yellow_letters: Set[str] = field(default_factory=set)
+    discovered_green_positions: Set[Tuple[int, str]] = field(default_factory=set)
+    clue_credits: Dict[int, int] = field(default_factory=dict)
     is_active: bool = True
 
 
@@ -229,6 +232,22 @@ class WordyanEngine:
         line = self.evaluate_line(clean_text, session.secret_word)
         session.guesses.append((clean_text.upper(), line))
 
+        # Anti-farming Clue Discovery tracking (first player to reveal new green/yellow)
+        new_discoveries = 0
+        for idx, tile in enumerate(line):
+            ch = clean_text[idx]
+            if tile == "🟢":
+                pos = (idx, ch)
+                if pos not in session.discovered_green_positions:
+                    session.discovered_green_positions.add(pos)
+                    new_discoveries += 1
+            elif tile == "🟡":
+                if ch not in session.discovered_yellow_letters:
+                    session.discovered_yellow_letters.add(ch)
+                    new_discoveries += 1
+        if new_discoveries > 0:
+            session.clue_credits[user_id] = session.clue_credits.get(user_id, 0) + new_discoveries
+
         used = len(session.guesses)
         left = WORDYAN_MAX_GUESSES - used
 
@@ -238,6 +257,7 @@ class WordyanEngine:
             "left": left,
             "word_len": session.word_length,
             "guesses": session.guesses,
+            "clue_credits": dict(session.clue_credits),
         }
 
         if clean_text == session.secret_word:

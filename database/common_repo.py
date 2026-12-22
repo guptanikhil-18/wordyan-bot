@@ -448,6 +448,7 @@ async def _read_transfer_snapshot(conn, uid: int) -> Dict[str, Any]:
             "correct_answers": int(ab_row["correct_answers"] or 0) if ab_row else 0,
             "mp_played": int(ab_row["mp_played"] or 0) if ab_row else 0,
             "mp_wins": int(ab_row["mp_wins"] or 0) if ab_row else 0,
+            "full_clears": int(ab_row["full_clears"] or 0) if ab_row else 0,
             "abacus_streak": int(ab_row["abacus_streak"] or 0) if ab_row else 0,
             "abacus_longest_streak": int(ab_row["abacus_longest_streak"] or 0) if ab_row else 0,
             "abacus_last_date": ab_row["abacus_last_date"] if ab_row else None,
@@ -663,15 +664,17 @@ async def transfer_user_stats(old_uid: int, new_uid: int) -> Dict[str, Any]:
                             correct_answers = correct_answers + $2,
                             mp_played = mp_played + $3,
                             mp_wins = mp_wins + $4,
-                            abacus_streak = $5,
-                            abacus_longest_streak = $6,
-                            abacus_last_date = $7
-                        WHERE user_id = $8;
+                            full_clears = COALESCE(full_clears, 0) + $5,
+                            abacus_streak = $6,
+                            abacus_longest_streak = $7,
+                            abacus_last_date = $8
+                        WHERE user_id = $9;
                         """,
                         old_a["total_xp"],
                         old_a["correct_answers"],
                         old_a["mp_played"],
                         old_a["mp_wins"],
+                        old_a["full_clears"],
                         merged_a_streak,
                         merged_a_longest,
                         merged_a_last,
@@ -684,6 +687,7 @@ async def transfer_user_stats(old_uid: int, new_uid: int) -> Dict[str, Any]:
                             correct_answers = 0,
                             mp_played = 0,
                             mp_wins = 0,
+                            full_clears = 0,
                             abacus_streak = 0,
                             abacus_longest_streak = 0,
                             abacus_last_date = NULL

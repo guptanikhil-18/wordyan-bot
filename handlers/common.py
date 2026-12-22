@@ -217,6 +217,7 @@ def _format_abacus_profile_text(
         is_max=is_max,
         streak=int(player.get("abacus_streak") or 0),
         best_streak=int(player.get("abacus_longest_streak") or 0),
+        full_clears=int(player.get("full_clears") or 0),
     )
 
 
@@ -333,7 +334,7 @@ _CATEGORY_TEXTS = {
     "abacus": (
         "🧮 <b>ABACUS COMMANDS (Speed Math — Groups)</b>\n"
         "━━━━━━━━━━━━━━━━━━━━\n\n"
-        "• <code>/game</code> — Start Abacus Solo Classic (Q1–Q50) immediately\n"
+        "• <code>/game</code> — Start Abacus Solo Classic (Q1–Q30) immediately\n"
         "• <code>/room</code> — Create a multiplayer Battle Royale lobby\n"
         "• <code>/leaveroom</code> — Leave the current Battle Royale room\n"
         "• <code>/cancelroom</code> — Cancel the Battle Royale room (host/admin)\n"

@@ -39,6 +39,7 @@ from utils.chat_lock import (
     get_chat_start_lock,
 )
 from utils.telegram_helpers import (
+    react_winner,
     safe_answer,
     safe_callback_answer,
     safe_edit_text,
@@ -537,6 +538,7 @@ async def handle_mp_message_answer(message: Message) -> None:
     p_stats["xp_earned"] = int(p_stats.get("xp_earned", 0)) + earned_xp
 
     asyncio.create_task(_bg_record_mp_answer(user_id, _player_db_name(player), earned_xp))
+    asyncio.create_task(react_winner(message.bot, chat_id, message.message_id))
 
     await message.reply(
         f"✅ <b>CORRECT!</b> {_player_name_html(player)} solved it in <code>{time_taken}s</code>!\n"
@@ -701,7 +703,7 @@ async def evaluate_level_completion(chat_id: int, bot: Bot) -> None:
             )
             return
 
-        # Advance to next level or Sudden Death after Q50
+        # Advance to next level or Sudden Death after Q30
         if room.current_level >= ABACUS_CLASSIC_MAX_ROUND:
             room.is_sudden_death = True
             room.sudden_death_round += 1

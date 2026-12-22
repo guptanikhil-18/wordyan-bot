@@ -41,6 +41,7 @@ from utils.chat_lock import (
     get_chat_start_lock,
 )
 from utils.telegram_helpers import (
+    react_winner,
     safe_answer,
     safe_callback_answer,
     safe_edit_reply_markup,
@@ -1160,6 +1161,7 @@ async def handle_chain_word_input(message: Message) -> None:
         return
 
     extra = f" · Total: <code>{cum_len}</code>" if is_elim else ""
+    asyncio.create_task(react_winner(message.bot, chat_id, message.message_id))
     await safe_reply(
         message,
         format_success(

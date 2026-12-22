@@ -1,7 +1,7 @@
 """
 handlers/abacus/math_engine.py
 ------------------------------
-Exact 50-Level Progressive Math Engine for Abacus:
+Exact 30-Level Progressive Math Engine for Abacus:
 - Guaranteed 100% integer answers (never decimal/float)
 - Negative answers allowed naturally in mid/high levels (Lv 16+)
 - Lv 1–10:  Basic +, -, simple 2-step arithmetic

@@ -26,6 +26,7 @@ class GroupSession:
         self.current_level: int = 1
         self.starter_id: Optional[int] = None
         self.in_progress: bool = False
+        self.is_clean_full_run: bool = True
         self.active_round: Optional[ActiveRound] = None
         self.lock: asyncio.Lock = asyncio.Lock()
 

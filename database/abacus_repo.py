@@ -35,6 +35,7 @@ async def _get_or_create_player_conn(conn, user_id: int, username: Optional[str]
         "correct_answers": 0,
         "mp_played": 0,
         "mp_wins": 0,
+        "full_clears": 0,
     }
 
 
@@ -108,6 +109,28 @@ async def record_mp_match_win(user_id: int, username: Optional[str]) -> None:
     await run_with_db_retry(_op)
 
 
+async def increment_abacus_full_clear(user_id: int, username: Optional[str]) -> int:
+    """Increments 1->30 full gauntlet clears and returns the updated count."""
+    async def _op(pool):
+        async with pool.acquire() as conn:
+            async with conn.transaction():
+                player = await _get_or_create_player_conn(conn, user_id, username)
+                new_clears = await conn.fetchval(
+                    """
+                    UPDATE abacus_players
+                    SET full_clears = COALESCE(full_clears, 0) + 1,
+                        username = $1
+                    WHERE user_id = $2
+                    RETURNING full_clears;
+                    """,
+                    username or player["username"],
+                    user_id,
+                )
+                return int(new_clears or 1)
+
+    return await run_with_db_retry(_op)
+
+
 async def get_abacus_leaderboard(limit: int = 10) -> List[Dict[str, Any]]:
     async def _op(pool):
         async with pool.acquire() as conn:
@@ -177,7 +200,7 @@ async def reset_abacus_stats(user_id: int) -> bool:
             res = await conn.execute(
                 """
                 UPDATE abacus_players
-                SET total_xp = 0, correct_answers = 0, mp_played = 0, mp_wins = 0
+                SET total_xp = 0, correct_answers = 0, mp_played = 0, mp_wins = 0, full_clears = 0
                 WHERE user_id = $1;
                 """,
                 user_id,

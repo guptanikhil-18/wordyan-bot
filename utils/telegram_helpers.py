@@ -6,8 +6,9 @@ buttons or unchanged messages never raise unhandled TelegramBadRequest errors.
 """
 
 from typing import Optional
+from aiogram import Bot
 from aiogram.exceptions import TelegramBadRequest
-from aiogram.types import CallbackQuery, InlineKeyboardMarkup, Message
+from aiogram.types import CallbackQuery, InlineKeyboardMarkup, Message, ReactionTypeEmoji
 
 
 async def safe_callback_answer(
@@ -81,3 +82,23 @@ async def safe_answer(
         return await message.answer(text=text, reply_markup=reply_markup, parse_mode=parse_mode)
     except TelegramBadRequest:
         return None
+
+
+async def react_winner(
+    bot: Optional[Bot],
+    chat_id: int,
+    message_id: int,
+    emoji: str = "🎉",
+) -> None:
+    """Safely adds a celebration emoji reaction to a winning message."""
+    if not bot or not message_id:
+        return
+    try:
+        await bot.set_message_reaction(
+            chat_id=chat_id,
+            message_id=message_id,
+            reaction=[ReactionTypeEmoji(emoji=emoji)],
+            is_big=True,
+        )
+    except Exception:
+        pass

@@ -1,7 +1,7 @@
 """
 handlers/abacus/solo_router.py
 ------------------------------
-Isolated aiogram Router for Abacus Solo Classic (Q1–Q50) and /game mode selector.
+Isolated aiogram Router for Abacus Solo Classic (Q1–Q30) and /game mode selector.
 """
 
 import asyncio
@@ -16,7 +16,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import Message, CallbackQuery
 
 from game_settings import ABACUS_LEVEL_SPECS, ABACUS_CLASSIC_MAX_ROUND
-from database.abacus_repo import record_correct_answer
+from database.abacus_repo import increment_abacus_full_clear, record_correct_answer
 from database.common_repo import record_game_streak
 from handlers.abacus.math_engine import generate_question
 from handlers.abacus.player_system import calculate_abacus_level, get_abacus_badge
@@ -31,6 +31,7 @@ from utils.chat_lock import (
     get_chat_start_lock,
 )
 from utils.telegram_helpers import (
+    react_winner,
     safe_answer,
     safe_callback_answer,
     safe_edit_text,
@@ -41,6 +42,7 @@ from utils.ttl_cache import invalidate_abacus_caches
 from utils.ui_theme import (
     format_abacus_question,
     format_abacus_solo_win,
+    format_abacus_summit_poster,
     format_abacus_timeout,
     format_error,
     format_game_feedback,
@@ -229,6 +231,7 @@ async def cmd_game(message: Message, state: FSMContext) -> None:
         async with session.lock:
             session.current_level = 1
             session.starter_id = message.from_user.id if message.from_user else None
+            session.is_clean_full_run = True
             session.in_progress = True
 
         await state.set_state(AbacusStates.playing_classic)
@@ -270,6 +273,7 @@ async def on_mode_select_callback(callback: CallbackQuery, state: FSMContext) ->
             async with session.lock:
                 session.current_level = 1
                 session.starter_id = callback.from_user.id
+                session.is_clean_full_run = True
                 session.in_progress = True
 
             await state.set_state(AbacusStates.playing_classic)
@@ -311,6 +315,7 @@ async def on_restart_callback(callback: CallbackQuery, state: FSMContext) -> Non
         async with session.lock:
             session.current_level = 1
             session.starter_id = callback.from_user.id
+            session.is_clean_full_run = True
             session.in_progress = True
 
         await state.set_state(AbacusStates.playing_classic)
@@ -410,6 +415,7 @@ async def handle_solo_answer(message: Message) -> None:
         )
         xp_gain = level_spec.base_xp
         is_session_complete = session.current_level >= ABACUS_CLASSIC_MAX_ROUND
+        is_clean_clear = is_session_complete and getattr(session, "is_clean_full_run", False)
         if not is_session_complete:
             session.current_level += 1
 
@@ -425,6 +431,8 @@ async def handle_solo_answer(message: Message) -> None:
         old_level = calculate_abacus_level(cached["total_xp"])
         cached["total_xp"] += xp_gain
         cached["correct_answers"] += 1
+        if is_clean_clear:
+            cached["full_clears"] = int(cached.get("full_clears", 0)) + 1
         new_level = calculate_abacus_level(cached["total_xp"])
         if new_level > old_level:
             level_up_badge = get_abacus_badge(new_level)
@@ -435,20 +443,40 @@ async def handle_solo_answer(message: Message) -> None:
     safe_display = html.escape(username_display)
     speed_str = f"{solve_speed:.2f}s" if solve_speed > 0 else "⚡"
 
-    win_text = format_abacus_solo_win(
-        is_complete=is_session_complete,
-        max_round=ABACUS_CLASSIC_MAX_ROUND,
-        q_level=q_level,
-        solver_display=safe_display,
-        solved_eq=solved_eq,
-        speed_str=speed_str,
-        xp_gain=xp_gain,
-        total_correct=total_correct_val,
-    )
-    if is_session_complete:
-        await message.reply(win_text, parse_mode="HTML", reply_markup=get_abacus_restart_kb())
+    asyncio.create_task(react_winner(message.bot, chat.id, message.message_id))
+
+    if is_session_complete and is_clean_clear:
+        try:
+            new_clears = await increment_abacus_full_clear(user.id, username_val)
+            if cached is not None:
+                cached["full_clears"] = new_clears
+        except Exception:
+            logger.exception("Failed incrementing full_clears for user %s", user.id)
+            new_clears = int(cached.get("full_clears", 1)) if cached is not None else 1
+        poster_text = format_abacus_summit_poster(
+            solver_display=safe_display,
+            solved_eq=solved_eq,
+            speed_str=speed_str,
+            xp_gain=xp_gain,
+            full_clears=new_clears,
+            total_correct=total_correct_val,
+        )
+        await message.reply(poster_text, parse_mode="HTML", reply_markup=get_abacus_restart_kb())
     else:
-        await message.reply(win_text, parse_mode="HTML")
+        win_text = format_abacus_solo_win(
+            is_complete=is_session_complete,
+            max_round=ABACUS_CLASSIC_MAX_ROUND,
+            q_level=q_level,
+            solver_display=safe_display,
+            solved_eq=solved_eq,
+            speed_str=speed_str,
+            xp_gain=xp_gain,
+            total_correct=total_correct_val,
+        )
+        if is_session_complete:
+            await message.reply(win_text, parse_mode="HTML", reply_markup=get_abacus_restart_kb())
+        else:
+            await message.reply(win_text, parse_mode="HTML")
 
     if level_up_badge:
         await message.bot.send_message(

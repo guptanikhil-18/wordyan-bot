@@ -194,10 +194,12 @@ async def init_db() -> None:
                 correct_answers INTEGER DEFAULT 0,
                 mp_played INTEGER DEFAULT 0,
                 mp_wins INTEGER DEFAULT 0,
+                full_clears INTEGER DEFAULT 0,
                 abacus_streak INT DEFAULT 0,
                 abacus_longest_streak INT DEFAULT 0,
                 abacus_last_date DATE
             );
+            ALTER TABLE abacus_players ADD COLUMN IF NOT EXISTS full_clears INTEGER DEFAULT 0;
             ALTER TABLE abacus_players ADD COLUMN IF NOT EXISTS abacus_streak INT DEFAULT 0;
             ALTER TABLE abacus_players ADD COLUMN IF NOT EXISTS abacus_longest_streak INT DEFAULT 0;
             ALTER TABLE abacus_players ADD COLUMN IF NOT EXISTS abacus_last_date DATE;
