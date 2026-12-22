@@ -134,14 +134,14 @@ ABACUS_MAX_DIGITS: int = 5
 ABACUS_MAX_OPERATIONS: int = 10
 ABACUS_LEADERBOARD_LIMIT: int = 10
 
-# Battle Royale settings (balanced to prevent 2-3k XP per-match inflation)
+# Battle Royale settings (original XP multipliers preserved)
 ABACUS_MP_MIN_PLAYERS: int = 2
-ABACUS_MP_CHAMPS_BONUS_MULT: int = 4
-ABACUS_MP_TIE_BONUS_MULT: int = 3
+ABACUS_MP_CHAMPS_BONUS_MULT: int = 15
+ABACUS_MP_TIE_BONUS_MULT: int = 10
 
 # Overdrive (Q51+) settings
-ABACUS_OVERDRIVE_BASE_XP: int = 220
-ABACUS_OVERDRIVE_XP_STEP: int = 15
+ABACUS_OVERDRIVE_BASE_XP: int = 3000
+ABACUS_OVERDRIVE_XP_STEP: int = 100
 ABACUS_OVERDRIVE_NAME: str = "Overdrive"
 
 
@@ -156,68 +156,70 @@ class AbacusLevelRule:
     difficulty_name: str
 
 
-# Smooth Q1–Q50 progression matrix with dynamic timers & rebalanced XP:
+# Smooth Q1–Q50 progression matrix (original Q1–Q30 XP & difficulty preserved + Q31–Q50):
 # (digits_max, total_ops, high_ops, parens_pairs, time_limit, base_xp, name)
 ABACUS_LEVEL_DATA: Dict[int, Tuple[int, int, int, int, int, int, str]] = {
-    # --- Q1–Q10: Basic (+, -, simple 2-step arithmetic; tighter 12s–14s timers) ---
-    1:  (1, 1, 0, 0, 12,  2, "Starter I"),
-    2:  (1, 1, 0, 0, 12,  3, "Starter II"),
-    3:  (2, 1, 0, 0, 12,  4, "Starter III"),
-    4:  (2, 1, 0, 0, 12,  5, "Starter IV"),
-    5:  (2, 2, 0, 0, 12,  6, "Starter V"),
-    6:  (2, 2, 0, 0, 13,  7, "Basic I"),
-    7:  (2, 1, 1, 0, 13,  8, "Basic II"),
-    8:  (2, 1, 1, 0, 13,  9, "Basic III"),
-    9:  (2, 2, 1, 0, 14, 10, "Basic IV"),
-    10: (2, 2, 1, 0, 14, 12, "Basic V"),
+    # --- Q1–Q5: Starter (Simple 2-number + / - with small numbers 1..30, 20s) ---
+    1:  (1, 1, 0, 0, 20, 10,  "Starter I"),
+    2:  (1, 1, 0, 0, 20, 14,  "Starter II"),
+    3:  (2, 1, 0, 0, 20, 18,  "Starter III"),
+    4:  (2, 1, 0, 0, 20, 22,  "Starter IV"),
+    5:  (2, 1, 0, 0, 20, 28,  "Starter V"),
 
-    # --- Q11–Q20: Intermediate (×, clean ÷, mixed 2–3 term BODMAS; 15s–17s timers) ---
-    11: (2, 1, 1, 0, 15, 14, "Intermediate I"),
-    12: (2, 1, 1, 0, 15, 16, "Intermediate II"),
-    13: (2, 2, 2, 0, 15, 18, "Intermediate III"),
-    14: (2, 2, 1, 0, 15, 20, "Intermediate IV"),
-    15: (2, 2, 1, 0, 16, 22, "Intermediate V"),
-    16: (2, 2, 1, 0, 16, 24, "Intermediate VI"),
-    17: (2, 3, 2, 0, 16, 26, "Intermediate VII"),
-    18: (3, 3, 2, 0, 16, 28, "Intermediate VIII"),
-    19: (3, 3, 2, 0, 17, 30, "Intermediate IX"),
-    20: (3, 3, 2, 0, 17, 32, "Intermediate X"),
+    # --- Q6–Q10: Basic (Medium 2-number +/- or simple single-digit ×, 18s–20s) ---
+    6:  (2, 1, 1, 0, 20, 35,  "Basic I"),
+    7:  (2, 1, 1, 0, 20, 42,  "Basic II"),
+    8:  (2, 1, 1, 0, 19, 50,  "Basic III"),
+    9:  (2, 1, 1, 0, 19, 60,  "Basic IV"),
+    10: (2, 1, 1, 0, 18, 72,  "Basic V"),
 
-    # --- Q21–Q30: Advanced (Brackets, powers, %, negatives, 3–4 terms; 18s–20s timers) ---
-    21: (2, 2, 1, 1, 18, 35, "Advanced I"),
-    22: (2, 2, 1, 1, 18, 38, "Advanced II"),
-    23: (2, 2, 1, 0, 18, 41, "Advanced III"),
-    24: (2, 3, 1, 1, 18, 44, "Advanced IV"),
-    25: (3, 2, 1, 0, 19, 47, "Advanced V"),
-    26: (3, 3, 1, 1, 19, 50, "Advanced VI"),
-    27: (3, 3, 2, 2, 19, 54, "Advanced VII"),
-    28: (3, 4, 2, 2, 19, 58, "Advanced VIII"),
-    29: (3, 4, 2, 2, 20, 62, "Advanced IX"),
-    30: (3, 4, 2, 2, 20, 66, "Advanced X"),
+    # --- Q11–Q18: Intermediate (2-step BODMAS or medium ×/÷, 18s–20s) ---
+    11: (2, 2, 1, 0, 20, 86,  "Intermediate I"),
+    12: (2, 2, 1, 0, 20, 100, "Intermediate II"),
+    13: (2, 2, 1, 0, 19, 116, "Intermediate III"),
+    14: (2, 2, 1, 1, 19, 134, "Intermediate IV"),
+    15: (2, 3, 1, 1, 19, 154, "Intermediate V"),
+    16: (3, 3, 1, 1, 18, 176, "Intermediate VI"),
+    17: (3, 3, 1, 1, 18, 200, "Intermediate VII"),
+    18: (3, 3, 2, 1, 18, 226, "Intermediate VIII"),
 
-    # --- Q31–Q40: Master (Nested brackets, larger ×/÷, √, mod/powers; 22s–24s timers) ---
-    31: (3, 3, 2, 1, 22,  70, "Master I"),
-    32: (3, 3, 2, 1, 22,  75, "Master II"),
-    33: (3, 4, 2, 2, 22,  80, "Master III"),
-    34: (4, 4, 2, 2, 22,  85, "Master IV"),
-    35: (3, 4, 2, 2, 23,  90, "Master V"),
-    36: (3, 4, 2, 2, 23,  95, "Master VI"),
-    37: (4, 5, 3, 2, 23, 100, "Master VII"),
-    38: (4, 5, 3, 2, 24, 106, "Master VIII"),
-    39: (4, 5, 3, 3, 24, 112, "Master IX"),
-    40: (4, 5, 3, 3, 24, 118, "Master X"),
+    # --- Q19–Q30: Advanced / Master (Multi-step arithmetic, 15s–20s) ---
+    19: (3, 3, 2, 1, 20, 255, "Advanced I"),
+    20: (3, 4, 2, 1, 19, 286, "Advanced II"),
+    21: (3, 4, 2, 1, 19, 320, "Advanced III"),
+    22: (3, 4, 2, 2, 18, 356, "Advanced IV"),
+    23: (4, 4, 2, 2, 18, 395, "Expert I"),
+    24: (4, 5, 2, 2, 17, 436, "Expert II"),
+    25: (4, 5, 3, 2, 17, 480, "Master I"),
+    26: (4, 5, 3, 2, 16, 526, "Master II"),
+    27: (4, 5, 3, 3, 16, 575, "Grandmaster I"),
+    28: (4, 6, 3, 3, 16, 628, "Grandmaster II"),
+    29: (5, 6, 3, 3, 15, 685, "Apex"),
+    30: (5, 6, 3, 3, 15, 750, "ABSOLUTE MAX"),
 
-    # --- Q41–Q50: Expert (Complex BODMAS, fractions/decimals, √/² combos, missing ?; 25s–28s) ---
-    41: (3, 4, 2, 1, 25, 125, "Expert I"),
-    42: (3, 4, 2, 1, 25, 132, "Expert II"),
-    43: (4, 4, 2, 2, 25, 140, "Expert III"),
-    44: (4, 5, 3, 2, 26, 148, "Expert IV"),
-    45: (4, 4, 2, 1, 26, 156, "Expert V"),
-    46: (4, 4, 2, 2, 26, 165, "Expert VI"),
-    47: (4, 5, 3, 2, 27, 174, "Grandmaster I"),
-    48: (5, 5, 3, 3, 27, 184, "Grandmaster II"),
-    49: (5, 6, 3, 3, 28, 194, "Apex"),
-    50: (5, 6, 3, 3, 28, 205, "ABSOLUTE MAX"),
+    # --- Q31–Q40: Master+ (Strictly harder than Q30; tighter 14s–16s pressure) ---
+    31: (4, 5, 3, 2, 16, 800,  "Master+ I"),
+    32: (4, 5, 3, 2, 16, 860,  "Master+ II"),
+    33: (4, 5, 3, 2, 16, 925,  "Master+ III"),
+    34: (4, 6, 3, 3, 15, 995,  "Master+ IV"),
+    35: (4, 6, 3, 3, 15, 1070, "Master+ V"),
+    36: (5, 6, 3, 3, 15, 1150, "Master+ VI"),
+    37: (5, 6, 4, 3, 15, 1235, "Master+ VII"),
+    38: (5, 6, 4, 3, 14, 1325, "Master+ VIII"),
+    39: (5, 7, 4, 3, 14, 1420, "Master+ IX"),
+    40: (5, 7, 4, 3, 14, 1520, "Master+ X"),
+
+    # --- Q41–Q50: Grandmaster / Godspeed (Chained multi-step expressions; 12s–14s) ---
+    41: (5, 7, 4, 3, 14, 1625, "Legend I"),
+    42: (5, 7, 4, 3, 14, 1735, "Legend II"),
+    43: (5, 7, 4, 3, 13, 1850, "Legend III"),
+    44: (5, 8, 4, 4, 13, 1970, "Legend IV"),
+    45: (5, 8, 4, 4, 13, 2095, "Legend V"),
+    46: (5, 8, 5, 4, 13, 2225, "Mythic I"),
+    47: (5, 8, 5, 4, 12, 2360, "Mythic II"),
+    48: (5, 9, 5, 4, 12, 2500, "Sovereign"),
+    49: (5, 9, 5, 4, 12, 2650, "Transcendent"),
+    50: (5, 10, 5, 5, 12, 2800, "THE G.O.A.T"),
 }
 
 
@@ -240,7 +242,7 @@ def build_abacus_level_rule(level: int) -> AbacusLevelRule:
         total_ops=ABACUS_MAX_OPERATIONS,
         high_ops=6,
         parens_pairs=5,
-        time_limit=22,
+        time_limit=10,
         base_xp=ABACUS_OVERDRIVE_BASE_XP + (level - ABACUS_CLASSIC_MAX_ROUND) * ABACUS_OVERDRIVE_XP_STEP,
         difficulty_name=ABACUS_OVERDRIVE_NAME,
     )
@@ -248,78 +250,77 @@ def build_abacus_level_rule(level: int) -> AbacusLevelRule:
 
 ABACUS_MAX_PLAYER_LEVEL: int = 50
 
-# Rebalanced Abacus Player Progression Table — Level 1 to 50
-# Lv 1–15: achievable | Lv 16–35: steady effort | Lv 36–50: prestigious
+# Exponential Abacus Player Progression Table — Level 1 to 50 (10,000,000 Total XP Cap)
 ABACUS_LEVEL_PROGRESSION: Dict[int, Tuple[int, str]] = {
     # 🥉 NOVICE TIER (Lv 1–5)
-    1:  (0,      "🥉 Novice I"),
-    2:  (50,     "🥉 Novice II"),
-    3:  (120,    "🥉 Novice III"),
-    4:  (220,    "🥉 Novice IV"),
-    5:  (350,    "🥉 Novice V"),
+    1:  (0,        "🥉 Novice I"),
+    2:  (405,      "🥉 Novice II"),
+    3:  (2455,     "🥉 Novice III"),
+    4:  (7048,     "🥉 Novice IV"),
+    5:  (14884,    "🥉 Novice V"),
 
     # 🥈 ROOKIE TIER (Lv 6–10)
-    6:  (520,    "🥈 Rookie I"),
-    7:  (740,    "🥈 Rookie II"),
-    8:  (1020,   "🥈 Rookie III"),
-    9:  (1360,   "🥈 Rookie IV"),
-    10: (1770,   "🥈 Rookie V"),
+    6:  (26572,    "🥈 Rookie I"),
+    7:  (42663,    "🥈 Rookie II"),
+    8:  (63676,    "🥈 Rookie III"),
+    9:  (90105,    "🥈 Rookie IV"),
+    10: (122423,   "🥈 Rookie V"),
 
     # 🎖️ SOLVER TIER (Lv 11–15)
-    11: (2260,   "🎖️ Solver I"),
-    12: (2840,   "🎖️ Solver II"),
-    13: (3520,   "🎖️ Solver III"),
-    14: (4310,   "🎖️ Solver IV"),
-    15: (5220,   "🎖️ Solver V"),
+    11: (161085,   "🎖️ Solver I"),
+    12: (206530,   "🎖️ Solver II"),
+    13: (259184,   "🎖️ Solver III"),
+    14: (319462,   "🎖️ Solver IV"),
+    15: (387767,   "🎖️ Solver V"),
 
     # 🏅 PRO TIER (Lv 16–20)
-    16: (6260,   "🏅 Pro I"),
-    17: (7450,   "🏅 Pro II"),
-    18: (8800,   "🏅 Pro III"),
-    19: (10320,  "🏅 Pro IV"),
-    20: (12030,  "🏅 Pro V"),
+    16: (464493,   "🏅 Pro I"),
+    17: (550026,   "🏅 Pro II"),
+    18: (644745,   "🏅 Pro III"),
+    19: (749022,   "🏅 Pro IV"),
+    20: (863222,   "🏅 Pro V"),
 
     # 💠 PRIME TIER (Lv 21–25)
-    21: (13950,  "💠 Prime I"),
-    22: (16100,  "💠 Prime II"),
-    23: (18500,  "💠 Prime III"),
-    24: (21170,  "💠 Prime IV"),
-    25: (24130,  "💠 Prime V"),
+    21: (987707,   "💠 Prime I"),
+    22: (1122831,  "💠 Prime II"),
+    23: (1268944,  "💠 Prime III"),
+    24: (1426393,  "💠 Prime IV"),
+    25: (1595519,  "💠 Prime V"),
 
     # ⚔️ ACE TIER (Lv 26–30)
-    26: (27400,  "⚔️ Ace I"),
-    27: (31000,  "⚔️ Ace II"),
-    28: (34950,  "⚔️ Ace III"),
-    29: (39270,  "⚔️ Ace IV"),
-    30: (43980,  "⚔️ Ace V"),
+    26: (1776661,  "⚔️ Ace I"),
+    27: (1970155,  "⚔️ Ace II"),
+    28: (2176332,  "⚔️ Ace III"),
+    29: (2395522,  "⚔️ Ace IV"),
+    30: (2628050,  "⚔️ Ace V"),
 
     # 💎 ELITE TIER (Lv 31–35)
-    31: (49100,  "💎 Elite I"),
-    32: (54650,  "💎 Elite II"),
-    33: (60650,  "💎 Elite III"),
-    34: (67120,  "💎 Elite IV"),
-    35: (74080,  "💎 Elite V"),
+    31: (2874240,  "💎 Elite I"),
+    32: (3134414,  "💎 Elite II"),
+    33: (3408889,  "💎 Elite III"),
+    34: (3697982,  "💎 Elite IV"),
+    35: (4002006,  "💎 Elite V"),
 
     # 🔮 MASTER TIER (Lv 36–40)
-    36: (81550,  "🔮 Master I"),
-    37: (89550,  "🔮 Master II"),
-    38: (98100,  "🔮 Master III"),
-    39: (107220, "🔮 Master IV"),
-    40: (116930, "🔮 Master V"),
+    36: (4321274,  "🔮 Master I"),
+    37: (4656096,  "🔮 Master II"),
+    38: (5006780,  "🔮 Master III"),
+    39: (5373633,  "🔮 Master IV"),
+    40: (5756959,  "🔮 Master V"),
 
     # 👑 GRAND MASTER TIER (Lv 41–45)
-    41: (127250, "👑 Grand Master I"),
-    42: (138200, "👑 Grand Master II"),
-    43: (149800, "👑 Grand Master III"),
-    44: (162070, "👑 Grand Master IV"),
-    45: (175030, "👑 Grand Master V"),
+    41: (6157061,  "👑 Grand Master I"),
+    42: (6574241,  "👑 Grand Master II"),
+    43: (7008798,  "👑 Grand Master III"),
+    44: (7461031,  "👑 Grand Master IV"),
+    45: (7931236,  "👑 Grand Master V"),
 
     # ⚡ LEGEND & ASCENSION TIER (Lv 46–50)
-    46: (188700, "⚡ Legend I"),
-    47: (203100, "⚡ Legend II"),
-    48: (218250, "⚡ Legend III"),
-    49: (234170, "🌠 Mythic"),
-    50: (250000, "🐐 The G.O.A.T"),
+    46: (8419710,  "⚡ Legend I"),
+    47: (8926747,  "⚡ Legend II"),
+    48: (9452640,  "⚡ Legend III"),
+    49: (9750000,  "🌠 Mythic"),
+    50: (10000000, "🐐 The G.O.A.T"),
 }
 
 ABACUS_LEVEL_SPECS: Dict[int, AbacusLevelRule] = {

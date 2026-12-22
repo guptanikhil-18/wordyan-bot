@@ -192,7 +192,7 @@ async def main() -> None:
             try:
                 await bot.send_message(
                     chat_id=PRIMARY_OWNER_ID,
-                    text=f"🚨 <b>WORDYAN SYSTEM CRASH ALERT</b>\n\n<pre>{err_preview}</pre>",
+                    text=f"🚨 <b>WORDYAN SYSTEM CRASH ALERT</b>\n━━━━━━━━━━━━━━━━\n<blockquote><pre>{err_preview}</pre></blockquote>",
                     parse_mode="HTML",
                 )
             except Exception:
@@ -216,14 +216,13 @@ async def main() -> None:
                 chat_id=PRIMARY_OWNER_ID,
                 text=(
                     f"🤖 <b>SYSTEM ONLINE</b>\n"
-                    f"━━━━━━━━━━━━━━━━━━━━\n"
-                    f"🎮 <b>WORDYAN ENGINE</b>\n"
+                    f"━━━━━━━━━━━━━━━━\n"
+                    f"<blockquote>🎮 <b>WORDYAN ENGINE</b>\n"
                     f"• <b>Status:</b> 🟢 Active\n"
                     f"• <b>Database:</b> 🟢 Connected\n"
                     f"• <b>Wordyan Words:</b> <code>{total_guesses:,}</code> <i>(Targets: {len(words):,})</i>\n"
                     f"• <b>ChainWord Words:</b> <code>{chain_words_count:,}</code>\n"
-                    f"━━━━━━━━━━━━━━━━━━━━\n"
-                    f"🟢 <b>Bot Operational</b>"
+                    f"🟢 <b>Bot Operational</b></blockquote>"
                 ),
                 parse_mode="HTML",
             )

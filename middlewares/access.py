@@ -114,15 +114,16 @@ async def _bg_register_user(
         return
 
     if is_new and notify_owner_on_new and bot and PRIMARY_OWNER_ID:
-        uname_line = f"@{html.escape(username)}" if username else "<i>None</i>"
+        uname_line = f"<code>@{html.escape(username)}</code>" if username else "<i>No username</i>"
         try:
             await bot.send_message(
                 chat_id=PRIMARY_OWNER_ID,
                 text=(
                     f"🆕 <b>NEW USER REGISTERED</b>\n"
-                    f"• <b>Name:</b> <code>{html.escape(first_name or 'User')}</code>\n"
+                    f"━━━━━━━━━━━━━━━━\n"
+                    f"<blockquote>• <b>Name:</b> <code>{html.escape(first_name or 'User')}</code>\n"
                     f"• <b>Username:</b> {uname_line}\n"
-                    f"• <b>User ID:</b> <code>{user_id}</code>"
+                    f"• <b>User ID:</b> <code>{user_id}</code></blockquote>"
                 ),
                 parse_mode="HTML",
             )

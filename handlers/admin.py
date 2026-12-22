@@ -139,25 +139,29 @@ async def _bg_send_admin_audit_report(
     uname_part = f"@{html.escape(actor_username)}" if actor_username else "<i>No username</i>"
     ts = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
 
-    lines = [
-        f"🚨 <b>ADMIN ACTIVITY REPORT • #{seq}</b>",
-        "━━━━━━━━━━━━━━━━━━━━",
+    body_lines = [
         f"👮 <b>Admin:</b> {html.escape(actor_name)} ({uname_part}) • <code>{actor_id}</code>",
         f"⚡ <b>Action:</b> <code>{html.escape(action)}</code>",
     ]
     if target:
-        lines.append(f"🎯 <b>Target:</b> {target}")
+        body_lines.append(f"🎯 <b>Target:</b> {target}")
     if chat_id is not None:
         scope_label = html.escape(chat_title or ("Bot DM" if chat_id > 0 else "Group"))
-        lines.append(f"📍 <b>Scope:</b> {scope_label} (<code>{chat_id}</code>)")
+        body_lines.append(f"📍 <b>Scope:</b> {scope_label} (<code>{chat_id}</code>)")
     if details:
-        lines.append(f"📝 <b>Details:</b> {details}")
-    lines.append(f"🕒 <b>Time:</b> <code>{ts}</code>")
+        body_lines.append(f"📝 <b>Details:</b> {details}")
+    body_lines.append(f"🕒 <b>Time:</b> <code>{ts}</code>")
+
+    text = (
+        f"🚨 <b>ADMIN ACTIVITY REPORT • #{seq}</b>\n"
+        f"━━━━━━━━━━━━━━━━\n"
+        f"<blockquote>" + "\n".join(body_lines) + "</blockquote>"
+    )
 
     try:
         await bot.send_message(
             chat_id=PRIMARY_OWNER_ID,
-            text="\n".join(lines),
+            text=text,
             parse_mode="HTML",
         )
     except Exception as exc:
@@ -2430,17 +2434,13 @@ async def on_transferstats_callback(callback: CallbackQuery) -> None:
         )
         return
 
-    asyncio.create_task(
-        _bg_send_admin_audit_report(
-            callback.bot,
-            actor_id=user.id,
-            actor_name=user.first_name or "Owner",
-            actor_username=user.username,
-            action="TRANSFER STATS",
-            target=f"<code>{old_uid}</code> → <code>{new_uid}</code>",
-            details="Transferred Wordyan, Abacus & ChainWord stats and wiped source UID.",
-            chat=callback.message.chat,
-        )
+    _dispatch_admin_audit(
+        callback.bot,
+        user,
+        "TRANSFER STATS",
+        target=f"<code>{old_uid}</code> → <code>{new_uid}</code>",
+        details="Transferred Wordyan, Abacus & ChainWord stats and wiped source UID.",
+        chat=callback.message.chat,
     )
 
 

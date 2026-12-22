@@ -807,12 +807,12 @@ async def on_bot_added_to_group(event: ChatMemberUpdated) -> None:
             chat_id=chat.id,
             text=(
                 "🎮 <b>WORDYAN ENGINE IS LIVE!</b>\n"
-                "━━━━━━━━━━━━━━━━━━━━\n"
-                "Thanks for adding <b>WORDYAN</b> to this arena!\n\n"
+                "━━━━━━━━━━━━━━━━\n"
+                "<blockquote>Thanks for adding <b>WORDYAN</b> to this arena!\n\n"
                 "🔤 <b>Wordyan:</b> <code>/st</code> • <code>/new4</code> • <code>/new5</code> • <code>/new6</code>\n"
                 "🧮 <b>Abacus:</b> <code>/game</code> • <code>/room</code>\n"
                 "🔗 <b>ChainWord:</b> <code>/chain</code> • <code>/join</code>\n"
-                "📊 <b>Stats &amp; Guide:</b> <code>/profile</code> • <code>/leaderboard</code> • <code>/help</code>"
+                "📊 <b>Stats &amp; Guide:</b> <code>/profile</code> • <code>/leaderboard</code> • <code>/help</code></blockquote>"
             ),
             parse_mode="HTML",
         )
@@ -832,7 +832,7 @@ async def on_bot_added_to_group(event: ChatMemberUpdated) -> None:
         adder = event.from_user
         if adder:
             adder_name = html.escape(adder.first_name or "Unknown")
-            adder_uname = f"@{html.escape(adder.username)}" if adder.username else "<i>None</i>"
+            adder_uname = f"@{html.escape(adder.username)}" if adder.username else "<i>No username</i>"
             adder_block = (
                 f"👤 <b>Added By:</b> {adder_name} ({adder_uname}) • <code>{adder.id}</code>"
             )
@@ -846,7 +846,7 @@ async def on_bot_added_to_group(event: ChatMemberUpdated) -> None:
                 if member.status == "creator":
                     cu = member.user
                     c_name = html.escape(cu.first_name or "Creator")
-                    c_uname = f"@{html.escape(cu.username)}" if cu.username else "<i>None</i>"
+                    c_uname = f"@{html.escape(cu.username)}" if cu.username else "<i>No username</i>"
                     creator_line = f"{c_name} ({c_uname}) • <code>{cu.id}</code>"
                     break
         except Exception:
@@ -857,12 +857,12 @@ async def on_bot_added_to_group(event: ChatMemberUpdated) -> None:
                 chat_id=PRIMARY_OWNER_ID,
                 text=(
                     f"➕ <b>BOT ADDED TO ARENA</b>\n"
-                    f"━━━━━━━━━━━━━━━━━━━━\n"
-                    f"🏟 <b>Group:</b> <code>{html.escape(chat.title or 'Group')}</code>\n"
+                    f"━━━━━━━━━━━━━━━━\n"
+                    f"<blockquote>🏟 <b>Group:</b> <code>{html.escape(chat.title or 'Group')}</code>\n"
                     f"🆔 <b>Group ID:</b> <code>{chat.id}</code>\n"
                     f"🔗 <b>Link:</b> {link_line}\n"
                     f"{adder_block}\n"
-                    f"👑 <b>Group Creator:</b> {creator_line}"
+                    f"👑 <b>Group Creator:</b> {creator_line}</blockquote>"
                 ),
                 parse_mode="HTML",
                 disable_web_page_preview=True,
@@ -880,7 +880,7 @@ async def on_bot_removed_from_group(event: ChatMemberUpdated) -> None:
         remover = event.from_user
         if remover:
             r_name = html.escape(remover.first_name or "Unknown")
-            r_uname = f"@{html.escape(remover.username)}" if remover.username else "<i>None</i>"
+            r_uname = f"@{html.escape(remover.username)}" if remover.username else "<i>No username</i>"
             remover_line = f"\n👤 <b>Removed By:</b> {r_name} ({r_uname}) • <code>{remover.id}</code>"
         else:
             remover_line = ""
@@ -889,10 +889,10 @@ async def on_bot_removed_from_group(event: ChatMemberUpdated) -> None:
                 chat_id=PRIMARY_OWNER_ID,
                 text=(
                     f"➖ <b>BOT REMOVED FROM ARENA</b>\n"
-                    f"━━━━━━━━━━━━━━━━━━━━\n"
-                    f"🏟 <b>Group:</b> <code>{html.escape(chat.title or 'Group')}</code>\n"
+                    f"━━━━━━━━━━━━━━━━\n"
+                    f"<blockquote>🏟 <b>Group:</b> <code>{html.escape(chat.title or 'Group')}</code>\n"
                     f"🆔 <b>Group ID:</b> <code>{chat.id}</code>\n"
-                    f"📌 <b>Status:</b> 🔴 Deactivated{remover_line}"
+                    f"📌 <b>Status:</b> 🔴 Deactivated{remover_line}</blockquote>"
                 ),
                 parse_mode="HTML",
             )
